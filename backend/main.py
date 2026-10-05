@@ -1,12 +1,15 @@
-from fastapi import FastAPI,HTTPException
+from fastapi import FastAPI,HTTPException,Depends
 from pydantic import BaseModel
 from datetime import datetime
 from typing import Literal
+from fastapi.security import OAuth2PasswordRequestForm
 
 from backend.database.task_repository import (save_tasks,get_tasks,update_task_status,delete_task)
 from backend.graph.workflow import aura
 from backend.database.user_repository import create_user,get_user_by_email,verify_password
 from backend.auth.security import create_access_token
+from backend.auth.security import get_current_user
+
 
 app = FastAPI(
     title="AURA",
@@ -69,8 +72,11 @@ def create_task(task: TaskCreate):
 
 
 @app.get("/tasks",response_model=list[TaskResponse])
-def get_all_tasks(user_id:int):
-    tasks = get_tasks(user_id)
+def get_all_tasks(
+    current_user_id:int=Depends(get_current_user)
+):
+    
+    tasks = get_tasks(current_user_id)
     return [
         {
             "id": task.id,
@@ -159,27 +165,29 @@ def register_user(user:UserCreate):
 
 
 @app.post("/login")
-def login(request:LoginRequest):
-    user = get_user_by_email(request.email)
+def login(
+    form_data: OAuth2PasswordRequestForm = Depends()
+):
+    user = get_user_by_email(form_data.username)
 
     if user is None:
         raise HTTPException(
             status_code=401,
-            detail="Invalid email or password."
+            detail="Invalid email or password"
         )
 
     if not verify_password(
-        request.password,
+        form_data.password,
         user.password_hash
     ):
         raise HTTPException(
             status_code=401,
-            detail="Invalid email or password."
+            detail="Invalid email or password"
         )
 
     token = create_access_token(user.id)
 
     return {
-        "access_token":token,
-        "token_type":"bearer"
+        "access_token": token,
+        "token_type": "bearer"
     }
