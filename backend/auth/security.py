@@ -1,8 +1,13 @@
 from datetime import datetime,timedelta,timezone
-from jose import jwt
+from jose import jwt,JWTError
+from fastapi import Depends,HTTPException
+from fastapi.security import OAuth2PasswordBearer
+
 
 import os
 from dotenv import load_dotenv
+
+oauth2_schema = OAuth2PasswordBearer(tokenUrl="/login")
 
 load_dotenv()
 SECRET_KEY = os.getenv("SECRET_KEY")
@@ -25,3 +30,29 @@ def create_access_token(user_id:int):
     )
 
     return token
+
+def get_current_user(
+        token:str = Depends(oauth2_schema)
+):
+    try:
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
+        user_id = payload.get("sub")
+
+        if user_id is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid token"
+            )
+
+        return int(user_id)
+
+    except (JWTError,ValueError):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token"
+        )
+    
