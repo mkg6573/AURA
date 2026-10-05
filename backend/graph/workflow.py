@@ -9,11 +9,12 @@ from backend.database.task_repository import save_tasks
 # AURA State
 class AuraState(TypedDict):
     user_input: str
+    user_id: int
     goal: str
     deadline: str
     available_time: str
     target: str
-    tasks:str
+    tasks: list
     response: str
 
 # -------------------------
@@ -52,7 +53,7 @@ def planner_node(state:AuraState):
     ]
 
     # save tasks to database(neon)
-    saved_tasks = save_tasks(tasks,user_id=1)
+    saved_tasks = save_tasks(tasks,user_id=state["user_id"])
 
     return {
         "tasks": [
