@@ -1,0 +1,185 @@
+from fastapi import FastAPI,HTTPException
+from pydantic import BaseModel
+from datetime import datetime
+from typing import Literal
+
+from backend.database.task_repository import (save_tasks,get_tasks,update_task_status,delete_task)
+from backend.graph.workflow import aura
+from backend.database.user_repository import create_user,get_user_by_email,verify_password
+from backend.auth.security import create_access_token
+
+app = FastAPI(
+    title="AURA",
+    description="Autonomous Reinforcement Learning-Based Personal AI Agent",
+    version="1.0.0"
+)
+
+class TaskCreate(BaseModel):
+    title:str
+    description:str| None = None
+
+class GoalRequest(BaseModel):
+    user_input:str
+
+class TaskResponse(BaseModel):
+    id: int
+    title: str
+    description: str | None
+    status: str
+    priority: str
+
+class TaskUpdateResponse(TaskResponse):
+    completed_at: datetime | None
+
+
+class UserCreate(BaseModel):
+    name:str
+    email:str
+    password:str
+
+class LoginRequest(BaseModel):
+    email:str
+    password:str
+
+
+@app.get("/")
+def home():
+    return{
+        "message":"AURA API is running",
+        "status":"success"
+    }
+
+@app.post("/tasks",response_model=TaskResponse)
+def create_task(task: TaskCreate):
+
+    saved_tasks = save_tasks([{
+        "title": task.title,
+        "description": task.description
+    }])
+
+    saved_task = saved_tasks[0]
+
+    return {
+        "id": saved_task.id,
+        "title": saved_task.title,
+        "description": saved_task.description,
+        "status": saved_task.status,
+        "priority": saved_task.priority
+    }
+
+
+@app.get("/tasks",response_model=list[TaskResponse])
+def get_all_tasks(user_id:int):
+    tasks = get_tasks(user_id)
+    return [
+        {
+            "id": task.id,
+            "title": task.title,
+            "description": task.description,
+            "status": task.status,
+            "priority": task.priority
+        }
+        for task in tasks
+    ]
+
+
+@app.patch("/tasks/{task_id}",response_model=TaskUpdateResponse)
+def update_task(
+    task_id:int,
+    status:Literal[
+        "pending",
+        "in_progress",
+        "completed",
+        "cancelled"
+    ]):
+    task = update_task_status(task_id,status)
+    if task is None:
+        return{
+            "message":"Task not found"
+        }
+
+    return {
+        "id": task.id,
+        "title": task.title,
+        "description": task.description,
+        "status": task.status,
+        "priority": task.priority,
+        "completed_at": task.completed_at
+    }
+
+
+@app.delete("/tasks/{task_id}")
+def remove_task(task_id:int):
+    result = delete_task(task_id)
+    if not result:
+        return {
+            "message":"Task is not found"
+        }
+
+    return {
+        "message":"Task deletes successfully",
+        "task_id":task_id
+    }
+
+
+@app.post("/goals")
+def create_goal(request:GoalRequest):
+    result = aura.invoke({
+        "user_input": request.user_input,
+        "goal": "",
+        "deadline": "",
+        "available_time": "",
+        "target": "",
+        "tasks": [],
+        "response": ""
+    })
+
+    return {
+        "goal": result["goal"],
+        "deadline": result["deadline"],
+        "available_time": result["available_time"],
+        "target": result["target"],
+        "tasks": result["tasks"]
+    }
+
+
+@app.post("/users")
+def register_user(user:UserCreate):
+    new_user = create_user(
+        name = user.name,
+        email = user.email,
+        password=user.password
+    )
+
+    return {
+        "id": new_user.id,
+        "name": new_user.name,
+        "email": new_user.email
+    }
+
+
+@app.post("/login")
+def login(request:LoginRequest):
+    user = get_user_by_email(request.email)
+
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password."
+        )
+
+    if not verify_password(
+        request.password,
+        user.password_hash
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password."
+        )
+
+    token = create_access_token(user.id)
+
+    return {
+        "access_token":token,
+        "token_type":"bearer"
+    }
