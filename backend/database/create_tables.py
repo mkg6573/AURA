@@ -1,6 +1,8 @@
 from backend.database.connection import engine, Base
+
 from backend.models.task import Task
 from backend.models.user import User
+from backend.models.task_outcome import TaskOutcome
 
 
 print("Creating database tables...")
