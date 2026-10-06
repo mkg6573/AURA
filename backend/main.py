@@ -11,7 +11,7 @@ from backend.auth.security import create_access_token
 from backend.auth.security import get_current_user
 from backend.database.outcome_repository import (create_outcome,get_outcomes)
 from backend.agents.reflection import reflect_on_outcomes
-
+from backend.database.experience_repository import create_experience
 
 app = FastAPI(
     title="AURA",
@@ -236,16 +236,18 @@ def login(
 
 @app.post("/tasks/{task_id}/outcome")
 def record_task_outcome(
-    task_id:int,
-    request:OutcomeRequest,
-    current_user_id:int = Depends(get_current_user)
+    task_id: int,
+    request: OutcomeRequest,
+    current_user_id: int = Depends(get_current_user)
 ):
+    reward = calculate_reward(request.result)
+
     outcome = create_outcome(
         user_id=current_user_id,
         task_id=task_id,
         result=request.result,
         feedback=request.feedback,
-        reward=calculate_reward(request.result),
+        reward=reward,
         completed_at=datetime.now()
         if request.result == "completed"
         else None
@@ -257,13 +259,26 @@ def record_task_outcome(
             detail="Task not found"
         )
 
+    # Create RL experience
+    experience = create_experience(
+        user_id=current_user_id,
+        task_id=task_id,
+        state={
+            "result": request.result,
+            "feedback": request.feedback
+        },
+        action="task_completed",
+        reward=reward
+    )
+
     return {
         "id": outcome.id,
         "task_id": outcome.task_id,
         "result": outcome.result,
         "feedback": outcome.feedback,
         "reward": outcome.reward,
-        "completed_at": outcome.completed_at
+        "completed_at": outcome.completed_at,
+        "experience_id": experience.id
     }
 
 
