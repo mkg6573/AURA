@@ -1,8 +1,12 @@
-from backend.database.experience_repository import create_experience
+from backend.database.experience_repository import (
+    create_experience,
+    get_experiences
+)
 
 
 if __name__ == "__main__":
 
+    # Create a new experience
     experience = create_experience(
         user_id=1,
         task_id=1,
@@ -15,10 +19,19 @@ if __name__ == "__main__":
         reward=1.0
     )
 
-    print("\n===== RL EXPERIENCE =====")
+    print("\n===== NEW EXPERIENCE =====")
     print("ID:", experience.id)
-    print("User ID:", experience.user_id)
-    print("Task ID:", experience.task_id)
-    print("State:", experience.state)
     print("Action:", experience.action)
     print("Reward:", experience.reward)
+
+    # Get all experiences of user 1
+    experiences = get_experiences(user_id=1)
+
+    print("\n===== ALL EXPERIENCES =====")
+
+    for exp in experiences:
+        print("\nID:", exp.id)
+        print("Task ID:", exp.task_id)
+        print("State:", exp.state)
+        print("Action:", exp.action)
+        print("Reward:", exp.reward)
