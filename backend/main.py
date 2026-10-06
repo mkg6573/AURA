@@ -52,7 +52,18 @@ class OutcomeRequest(BaseModel):
         "skipped"
     ]
     feedback: str | None = None
-    reward: float | None = None
+
+
+def calculate_reward(result: str) -> float:
+
+    rewards = {
+        "completed": 1.0,
+        "failed": -1.0,
+        "skipped": -0.5
+    }
+
+    return rewards[result]
+
 
 @app.get("/")
 def home():
@@ -233,7 +244,7 @@ def record_task_outcome(
         task_id=task_id,
         result=request.result,
         feedback=request.feedback,
-        reward=request.reward,
+        reward=calculate_reward(request.result),
         completed_at=datetime.now()
         if request.result == "completed"
         else None
