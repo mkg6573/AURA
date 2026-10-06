@@ -10,6 +10,7 @@ from backend.database.user_repository import create_user,get_user_by_email,verif
 from backend.auth.security import create_access_token
 from backend.auth.security import get_current_user
 from backend.database.outcome_repository import (create_outcome,get_outcomes)
+from backend.agents.reflection import reflect_on_outcomes
 
 
 app = FastAPI(
@@ -284,3 +285,34 @@ def get_my_outcomes(
         }
         for outcome in outcomes
     ]
+
+
+@app.get("/reflection")
+def get_reflection(
+    current_user_id: int = Depends(get_current_user)
+):
+    outcomes = get_outcomes(current_user_id)
+
+    if not outcomes:
+        return {
+            "message": "No task outcomes available yet."
+        }
+
+    outcome_data = [
+        {
+            "task_id": outcome.task_id,
+            "result": outcome.result,
+            "feedback": outcome.feedback,
+            "reward": outcome.reward
+        }
+        for outcome in outcomes
+    ]
+
+    reflection = reflect_on_outcomes(outcome_data)
+
+    return {
+        "summary": reflection.summary,
+        "strengths": reflection.strengths,
+        "weaknesses": reflection.weaknesses,
+        "recommendation": reflection.recommendation
+    }
