@@ -1,0 +1,47 @@
+from sqlalchemy import Column, Integer, String, Text, DateTime, Float
+from sqlalchemy.sql import func
+
+from backend.database.connection import Base
+
+
+class TaskOutcome(Base):
+    __tablename__ = "task_outcomes"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    user_id = Column(
+        Integer,
+        nullable=False,
+        index=True
+    )
+
+    task_id = Column(
+        Integer,
+        nullable=False,
+        index=True
+    )
+
+    result = Column(
+        String(50),
+        nullable=False
+    )
+
+    feedback = Column(
+        Text,
+        nullable=True
+    )
+
+    reward = Column(
+        Float,
+        nullable=True
+    )
+
+    completed_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now()
+    )
