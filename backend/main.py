@@ -129,9 +129,13 @@ def remove_task(task_id:int):
 
 
 @app.post("/goals")
-def create_goal(request:GoalRequest):
+def create_goal(
+    request:GoalRequest,
+    current_user_id = Depends(get_current_user)
+    ):
     result = aura.invoke({
         "user_input": request.user_input,
+        "user_id":current_user_id,
         "goal": "",
         "deadline": "",
         "available_time": "",
