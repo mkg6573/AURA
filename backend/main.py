@@ -9,7 +9,7 @@ from backend.graph.workflow import aura
 from backend.database.user_repository import create_user,get_user_by_email,verify_password
 from backend.auth.security import create_access_token
 from backend.auth.security import get_current_user
-from backend.database.outcome_repository import create_outcome
+from backend.database.outcome_repository import (create_outcome,get_outcomes)
 
 
 app = FastAPI(
@@ -264,3 +264,23 @@ def record_task_outcome(
         "reward": outcome.reward,
         "completed_at": outcome.completed_at
     }
+
+
+@app.get("/outcomes")
+def get_my_outcomes(
+    current_user_id:int =Depends(get_current_user)
+):
+    outcomes = get_outcomes(current_user_id)
+
+    return [
+        {
+            "id": outcome.id,
+            "task_id": outcome.task_id,
+            "result": outcome.result,
+            "feedback": outcome.feedback,
+            "reward": outcome.reward,
+            "completed_at": outcome.completed_at,
+            "created_at": outcome.created_at
+        }
+        for outcome in outcomes
+    ]

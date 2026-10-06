@@ -44,3 +44,20 @@ def create_outcome(
 
     finally:
         db.close()
+
+
+def get_outcomes(user_id:int):
+    db = SessionLocal()
+
+    try:
+        outcomes = db.query(TaskOutcome).filter(
+            TaskOutcome.user_id == user_id
+        ).order_by(
+            TaskOutcome.created_at.desc()
+        ).all()
+        return outcomes
+
+    finally:
+        db.close()
+
+        
