@@ -123,16 +123,24 @@ def update_task(
 
 
 @app.delete("/tasks/{task_id}")
-def remove_task(task_id:int):
-    result = delete_task(task_id)
+def remove_task(
+    task_id: int,
+    current_user_id: int = Depends(get_current_user)
+):
+    result = delete_task(
+        task_id,
+        current_user_id
+    )
+
     if not result:
-        return {
-            "message":"Task is not found"
-        }
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
 
     return {
-        "message":"Task deletes successfully",
-        "task_id":task_id
+        "message": "Task deleted successfully",
+        "task_id": task_id
     }
 
 

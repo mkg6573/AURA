@@ -79,19 +79,24 @@ def update_task_status(task_id:int,status:str,user_id:int):
         db.close()
 
 
-def delete_task(task_id:int):
+def delete_task(
+    task_id: int,
+    user_id: int
+):
     db = SessionLocal()
 
     try:
         task = db.query(Task).filter(
-            Task.id == task_id
+            Task.id == task_id,
+            Task.user_id == user_id
         ).first()
 
         if task is None:
-            return None
+            return False
 
         db.delete(task)
         db.commit()
+
         return True
 
     except Exception:
@@ -100,4 +105,3 @@ def delete_task(task_id:int):
 
     finally:
         db.close()
-
