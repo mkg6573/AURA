@@ -9,6 +9,7 @@ from backend.graph.workflow import aura
 from backend.database.user_repository import create_user,get_user_by_email,verify_password
 from backend.auth.security import create_access_token
 from backend.auth.security import get_current_user
+from backend.database.outcome_repository import create_outcome
 
 
 app = FastAPI(
@@ -44,6 +45,14 @@ class LoginRequest(BaseModel):
     email:str
     password:str
 
+class OutcomeRequest(BaseModel):
+    result: Literal[
+        "completed",
+        "failed",
+        "skipped"
+    ]
+    feedback: str | None = None
+    reward: float | None = None
 
 @app.get("/")
 def home():
@@ -210,4 +219,37 @@ def login(
     return {
         "access_token": token,
         "token_type": "bearer"
+    }
+
+
+@app.post("/tasks/{task_id}/outcome")
+def record_task_outcome(
+    task_id:int,
+    request:OutcomeRequest,
+    current_user_id:int = Depends(get_current_user)
+):
+    outcome = create_outcome(
+        user_id=current_user_id,
+        task_id=task_id,
+        result=request.result,
+        feedback=request.feedback,
+        reward=request.reward,
+        completed_at=datetime.now()
+        if request.result == "completed"
+        else None
+    )
+
+    if outcome is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
+
+    return {
+        "id": outcome.id,
+        "task_id": outcome.task_id,
+        "result": outcome.result,
+        "feedback": outcome.feedback,
+        "reward": outcome.reward,
+        "completed_at": outcome.completed_at
     }
