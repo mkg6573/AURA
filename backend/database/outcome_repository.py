@@ -1,0 +1,38 @@
+from backend.database.connection import SessionLocal
+from backend.models.task_outcome import TaskOutcome
+
+
+def create_outcome(
+    user_id: int,
+    task_id: int,
+    result: str,
+    feedback: str | None = None,
+    reward: float | None = None,
+    completed_at=None
+):
+    db = SessionLocal()
+
+    try:
+        outcome = TaskOutcome(
+            user_id=user_id,
+            task_id=task_id,
+            result=result,
+            feedback=feedback,
+            reward=reward,
+            completed_at=completed_at
+        )
+
+        db.add(outcome)
+        db.commit()
+        db.refresh(outcome)
+
+        return outcome
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
+
+        
