@@ -48,11 +48,12 @@ def get_tasks(user_id:int):
         db.close()
 
 
-def update_task_status(task_id:int,status:str):
+def update_task_status(task_id:int,status:str,user_id:int):
     db = SessionLocal()
     try:
         task= db.query(Task).filter(
-            Task.id == task_id
+            Task.id == task_id,
+            Task.user_id == user_id
         ).first()
 
         if task is None:

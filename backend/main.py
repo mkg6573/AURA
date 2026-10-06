@@ -89,20 +89,28 @@ def get_all_tasks(
     ]
 
 
-@app.patch("/tasks/{task_id}",response_model=TaskUpdateResponse)
+@app.patch("/tasks/{task_id}", response_model=TaskUpdateResponse)
 def update_task(
-    task_id:int,
-    status:Literal[
+    task_id: int,
+    status: Literal[
         "pending",
         "in_progress",
         "completed",
         "cancelled"
-    ]):
-    task = update_task_status(task_id,status)
+    ],
+    current_user_id: int = Depends(get_current_user)
+):
+    task = update_task_status(
+        task_id,
+        status,
+        current_user_id
+    )
+
     if task is None:
-        return{
-            "message":"Task not found"
-        }
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
 
     return {
         "id": task.id,
