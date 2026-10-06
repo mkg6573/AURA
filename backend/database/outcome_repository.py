@@ -1,4 +1,5 @@
 from backend.database.connection import SessionLocal
+from backend.models.task import Task
 from backend.models.task_outcome import TaskOutcome
 
 
@@ -13,6 +14,15 @@ def create_outcome(
     db = SessionLocal()
 
     try:
+        # Check that the task belongs to this user
+        task = db.query(Task).filter(
+            Task.id == task_id,
+            Task.user_id == user_id
+        ).first()
+
+        if task is None:
+            return None
+
         outcome = TaskOutcome(
             user_id=user_id,
             task_id=task_id,
@@ -34,5 +44,3 @@ def create_outcome(
 
     finally:
         db.close()
-
-        
