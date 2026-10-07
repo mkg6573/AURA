@@ -12,6 +12,8 @@ from backend.auth.security import get_current_user
 from backend.database.outcome_repository import (create_outcome,get_outcomes)
 from backend.agents.reflection import reflect_on_outcomes
 from backend.database.experience_repository import create_experience
+from backend.rl.learning import learn_from_outcome
+
 
 app = FastAPI(
     title="AURA",
@@ -259,16 +261,22 @@ def record_task_outcome(
             detail="Task not found"
         )
 
-    # Create RL experience
-    experience = create_experience(
+    # Temporary state
+    state = {
+        "task_id": task_id,
+        "result": request.result
+    }
+
+    # Temporary action
+    action = "schedule_task"
+
+    # Learn from the actual outcome
+    experience = learn_from_outcome(
         user_id=current_user_id,
         task_id=task_id,
-        state={
-            "result": request.result,
-            "feedback": request.feedback
-        },
-        action="task_completed",
-        reward=reward
+        state=state,
+        action=action,
+        result=request.result
     )
 
     return {
