@@ -11,6 +11,11 @@ class Task(Base):
         index=True
     )
 
+    parent_task_id = Column(
+        Integer,
+        nullable=True
+    )
+    
     user_id = Column(
         Integer,
         nullable=False,

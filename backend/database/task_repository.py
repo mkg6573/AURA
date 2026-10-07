@@ -105,3 +105,45 @@ def delete_task(
 
     finally:
         db.close()
+
+
+def create_subtask(
+    user_id: int,
+    parent_task_id: int,
+    title: str,
+    description: str
+):
+    db = SessionLocal()
+
+    try:
+        # Make sure the parent task belongs to this user
+        parent_task = db.query(Task).filter(
+            Task.id == parent_task_id,
+            Task.user_id == user_id
+        ).first()
+
+        if parent_task is None:
+            return None
+
+        subtask = Task(
+            user_id=user_id,
+            parent_task_id=parent_task_id,
+            title=title,
+            description=description,
+            status="pending",
+            priority=parent_task.priority,
+            deadline=parent_task.deadline
+        )
+
+        db.add(subtask)
+        db.commit()
+        db.refresh(subtask)
+
+        return subtask
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
