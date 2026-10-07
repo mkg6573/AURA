@@ -4,7 +4,7 @@ from datetime import datetime,timezone
 from zoneinfo import ZoneInfo
 
 
-def save_tasks(tasks: list,user_id:int):
+def save_tasks(tasks: list, user_id: int):
 
     db = SessionLocal()
 
@@ -18,6 +18,7 @@ def save_tasks(tasks: list,user_id:int):
                 description=task["description"],
                 status="pending",
                 priority="medium",
+                difficulty=task.get("difficulty", "medium"),
                 user_id=user_id
             )
 

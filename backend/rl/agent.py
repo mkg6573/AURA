@@ -7,14 +7,16 @@ from backend.database.connection import SessionLocal
 def choose_task_action(
     user_id: int,
     task,
-    available_time: str
+    available_time: str,
+    difficulty: str = "medium"
 ):
     success_rate = calculate_success_rate(user_id)
 
     state = build_task_state(
         task=task,
         available_time=available_time,
-        success_rate=success_rate
+        success_rate=success_rate,
+        difficulty=difficulty
     )
 
     decision = make_decision(
@@ -35,4 +37,3 @@ def choose_task_action(
         db.close()
 
     return decision
-    

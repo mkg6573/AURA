@@ -47,6 +47,11 @@ class Task(Base):
         default="medium"
     )
 
+    difficulty = Column(
+        String(20), 
+        default="medium"
+        )
+
     deadline = Column(
         String(100),
         nullable=True

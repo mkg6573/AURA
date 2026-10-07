@@ -53,7 +53,8 @@ def planner_node(state:AuraState):
     tasks = [
         {
             "title":task.title,
-            "description":task.description
+            "description":task.description,
+            "difficulty": task.difficulty
         }
         for task in plan.tasks
     ]
@@ -66,7 +67,8 @@ def planner_node(state:AuraState):
             {
                 "id":task.id,
                 "title":task.title,
-                "description":task.description
+                "description":task.description,
+                "difficulty": task.difficulty
             }
             for task in saved_tasks
         ]
@@ -96,7 +98,8 @@ def rl_node(state):
             decision = choose_task_action(
                 user_id=state["user_id"],
                 task=task,
-                available_time=state["available_time"]
+                available_time=state["available_time"],
+                difficulty=task.difficulty
             )
 
             updated_tasks.append({

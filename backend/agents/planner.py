@@ -12,6 +12,9 @@ class Task(BaseModel):
         description="A short explanation of what the task involves"
     )
 
+    difficulty: str = Field(
+        description="Difficulty of the task: easy, medium, or hard"
+    )
 
 # Represents the complete plan
 class Plan(BaseModel):
@@ -81,7 +84,25 @@ IMPORTANT RULES
 
 13. Keep each task practical and actionable.
 
-14. Return ONLY the structured Plan object.
+14. Assign a difficulty level to every task.
+
+15. Difficulty must be ONLY one of:
+    - easy
+    - medium
+    - hard
+
+16. Use "easy" for basic concepts or straightforward tasks.
+
+17. Use "medium" for tasks requiring moderate understanding,
+    practice, or multiple concepts.
+
+18. Use "hard" for advanced concepts, complex problem solving,
+    or tasks requiring significant effort.
+
+19. The difficulty should reflect the actual complexity of the task,
+    not the user's overall goal.
+
+20. Return the difficulty for every task in the structured Plan object.
 
 
 EXAMPLE

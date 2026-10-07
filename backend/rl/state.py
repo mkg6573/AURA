@@ -1,12 +1,9 @@
 def build_task_state(
     task,
     available_time: str,
-    success_rate: float
+    success_rate: float,
+    difficulty: str = "medium"
 ):
-    """
-    Build an RL state from a real AURA task.
-    """
-
     return {
         "task_id": task.id,
         "task_title": task.title,
@@ -14,7 +11,8 @@ def build_task_state(
         "status": task.status,
         "deadline": task.deadline,
         "available_time": available_time,
-        "success_rate": success_rate
+        "success_rate": success_rate,
+        "difficulty": difficulty
     }
 
 def state_to_features(state: dict):
