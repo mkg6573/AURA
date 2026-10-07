@@ -17,7 +17,6 @@ def build_task_state(
         "success_rate": success_rate
     }
 
-
 def state_to_features(state: dict):
     difficulty_map = {
         "easy": 0.0,
@@ -31,3 +30,17 @@ def state_to_features(state: dict):
         difficulty_map.get(difficulty, 0.5),
         state.get("success_rate", 0.0)
     ]
+
+
+def get_state_key(state: dict):
+    difficulty = state.get("difficulty", "medium").lower()
+    success_rate = state.get("success_rate", 0.0)
+
+    if success_rate < 0.4:
+        success_level = "low"
+    elif success_rate < 0.7:
+        success_level = "medium"
+    else:
+        success_level = "high"
+
+    return f"{difficulty}_{success_level}"

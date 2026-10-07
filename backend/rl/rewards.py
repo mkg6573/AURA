@@ -1,12 +1,13 @@
 from backend.database.experience_repository import get_experiences
 from backend.rl.actions import ACTIONS
+from backend.rl.state import get_state_key
 
 
 def calculate_action_rewards(user_id: int):
     experiences = get_experiences(user_id)
 
-    action_rewards = {}
-    action_counts = {}
+    state_action_rewards = {}
+    state_action_counts = {}
 
     for experience in experiences:
 
@@ -14,19 +15,28 @@ def calculate_action_rewards(user_id: int):
         if experience.action not in ACTIONS:
             continue
 
+        state_key = get_state_key(experience.state)
         action = experience.action
         reward = experience.reward
 
-        if action not in action_rewards:
-            action_rewards[action] = 0.0
-            action_counts[action] = 0
+        if state_key not in state_action_rewards:
+            state_action_rewards[state_key] = {}
 
-        action_rewards[action] += reward
-        action_counts[action] += 1
+        if state_key not in state_action_counts:
+            state_action_counts[state_key] = {}
 
-    for action in action_rewards:
-        action_rewards[action] = (
-            action_rewards[action] / action_counts[action]
-        )
+        if action not in state_action_rewards[state_key]:
+            state_action_rewards[state_key][action] = 0.0
+            state_action_counts[state_key][action] = 0
 
-    return action_rewards
+        state_action_rewards[state_key][action] += reward
+        state_action_counts[state_key][action] += 1
+
+    for state_key in state_action_rewards:
+        for action in state_action_rewards[state_key]:
+            state_action_rewards[state_key][action] = (
+                state_action_rewards[state_key][action]
+                / state_action_counts[state_key][action]
+            )
+
+    return state_action_rewards
