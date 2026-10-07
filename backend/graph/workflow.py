@@ -4,6 +4,9 @@ from langgraph.graph import StateGraph, START, END
 from backend.agents.goal_analyzer import analyze_goal
 from backend.agents.planner import create_plan
 from backend.database.task_repository import save_tasks
+from backend.rl.agent import choose_task_action
+from backend.rl.user_stats import calculate_success_rate
+from backend.rl.state import build_task_state
 
 
 # AURA State

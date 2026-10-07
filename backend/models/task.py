@@ -32,6 +32,11 @@ class Task(Base):
         default="pending"
     )
 
+    rl_action = Column(
+        String(100),
+        nullable=True
+    )
+
     priority = Column(
         String(50),
         default="medium"

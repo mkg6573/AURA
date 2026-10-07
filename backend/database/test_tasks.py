@@ -3,7 +3,7 @@ from backend.database.task_repository import get_tasks
 
 if __name__ == "__main__":
 
-    tasks = get_tasks()
+    tasks = get_tasks(user_id=1)
 
     print("\n===== STORED AURA TASKS =====")
 
