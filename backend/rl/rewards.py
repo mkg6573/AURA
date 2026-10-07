@@ -1,18 +1,18 @@
 from backend.database.experience_repository import get_experiences
+from backend.rl.actions import ACTIONS
 
 
 def calculate_action_rewards(user_id: int):
-    """
-    Calculate the average reward for each action
-    based on the user's previous experiences.
-    """
-
     experiences = get_experiences(user_id)
 
     action_rewards = {}
     action_counts = {}
 
     for experience in experiences:
+
+        # Ignore old/invalid actions
+        if experience.action not in ACTIONS:
+            continue
 
         action = experience.action
         reward = experience.reward
