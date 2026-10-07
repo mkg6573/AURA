@@ -1,18 +1,27 @@
+from backend.database.connection import SessionLocal
+from backend.models.task import Task
 from backend.rl.agent import choose_task_action
 
 
-if __name__ == "__main__":
+db = SessionLocal()
 
-    decision = choose_task_action(
-        user_id=1,
-        task_type="study",
-        difficulty="medium",
-        available_time="2 hours",
-        deadline="30 days",
-        success_rate=0.8
-    )
+try:
+    task = db.query(Task).filter(Task.user_id == 1).first()
 
-    print("\n===== AURA RL AGENT =====")
-    print("State:", decision["state"])
-    print("Action rewards:", decision["action_rewards"])
-    print("Selected action:", decision["action"])
+    if task is None:
+        print("No task found")
+    else:
+        decision = choose_task_action(
+            user_id=1,
+            task=task,
+            available_time="2 hours every day"
+        )
+
+        print("\n===== RL DECISION =====")
+        print("Task:", task.title)
+        print("State:", decision["state"])
+        print("Action:", decision["action"])
+        print("Action Rewards:", decision["action_rewards"])
+        print("Saved RL Action:", task.rl_action)
+finally:
+    db.close()

@@ -1,20 +1,19 @@
 from backend.rl.decision import make_decision
-from backend.rl.state import build_state
+from backend.rl.state import build_task_state
+from backend.rl.user_stats import calculate_success_rate
+from backend.database.connection import SessionLocal
 
 
 def choose_task_action(
     user_id: int,
-    task_type: str,
-    difficulty: str,
-    available_time: str,
-    deadline: str,
-    success_rate: float
+    task,
+    available_time: str
 ):
-    state = build_state(
-        task_type=task_type,
-        difficulty=difficulty,
+    success_rate = calculate_success_rate(user_id)
+
+    state = build_task_state(
+        task=task,
         available_time=available_time,
-        deadline=deadline,
         success_rate=success_rate
     )
 
@@ -23,4 +22,17 @@ def choose_task_action(
         state=state
     )
 
+    # Save RL action to the task
+    db = SessionLocal()
+
+    try:
+        task.rl_action = decision["action"]
+
+        db.merge(task)
+        db.commit()
+
+    finally:
+        db.close()
+
     return decision
+    

@@ -7,6 +7,8 @@ from backend.database.task_repository import save_tasks
 from backend.rl.agent import choose_task_action
 from backend.rl.user_stats import calculate_success_rate
 from backend.rl.state import build_task_state
+from backend.database.connection import SessionLocal
+from backend.models.task import Task
 
 
 # AURA State
@@ -69,16 +71,60 @@ def planner_node(state:AuraState):
         ]
     }
 
+
+# -------------------------
+# RL Decision Node
+# -------------------------
+
+def rl_node(state:AuraState):
+
+    db = SessionLocal()
+
+    try:
+        updated_tasks = []
+        for task_data in state["tasks"]:
+            #get the real task object from database
+            task = db.query(Task).filter(
+                Task.id == task_data["id"],
+                Task.user_id == state["user_id"]
+            ).first()
+
+            if task is None:
+                continue
+
+            # Let RL choose an action
+            decision = choose_task_action(
+                user_id=state["user_id"],
+                task=task,
+                available_time=state["available_time"]
+            )
+
+            updated_tasks.append({
+                "id": task.id,
+                "title": task.title,
+                "description": task.description,
+                "rl_action": decision["action"]
+            })
+
+        return {
+            "tasks": updated_tasks
+        }
+
+    finally:
+        db.close()
+
 graph = StateGraph(AuraState)
 
 # add node
 graph.add_node("goal_analyzer", goal_node)
 graph.add_node("planner",planner_node)
+graph.add_node("rl",rl_node)
 
 # connect node
 graph.add_edge(START, "goal_analyzer")
 graph.add_edge("goal_analyzer","planner")
-graph.add_edge("planner", END)
+graph.add_edge("planner", "rl")
+graph.add_edge("rl",END)
 
 # compile
 aura = graph.compile()
@@ -96,6 +142,8 @@ if __name__ == "__main__":
         "I have an AI exam in 30 days. "
         "I can study 2 hours every day "
         "and I want to score above 80%",
+
+        "user_id":1,
 
         "goal": "",
         "deadline": "",
@@ -122,3 +170,4 @@ if __name__ == "__main__":
 
         print(f"\nTask {i}: {task['title']}")
         print("Description:", task["description"])
+        print("RL Action:", task["rl_action"])
