@@ -18,7 +18,7 @@ if __name__ == "__main__":
         "decrease_duration": 0.1,
         "reschedule_task": 0.3
     }
-
+ 
     action = choose_action(
         state=state,
         action_rewards=action_rewards,

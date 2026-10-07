@@ -1,11 +1,13 @@
-from backend.rl.actions import ACTIONS
+from backend.rl.actions import is_valid_action
 
 
 if __name__ == "__main__":
 
-    print("\n===== AURA ACTIONS =====")
+    print("schedule_task:",
+          is_valid_action("schedule_task"))
 
-    for action in ACTIONS:
-        print("-", action)
+    print("split_task:",
+          is_valid_action("split_task"))
 
-    print("\nTotal actions:", len(ACTIONS))
+    print("schedule_at_6_pm:",
+          is_valid_action("schedule_at_6_pm"))
