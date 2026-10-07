@@ -1,6 +1,7 @@
 import random
 
 from backend.rl.actions import ACTIONS
+from backend.rl.state import state_to_features
 
 
 def choose_action(
@@ -8,30 +9,24 @@ def choose_action(
     action_rewards: dict,
     epsilon: float = 0.1
 ):
-    """
-    Choose an action using epsilon-greedy strategy.
-
-    state:
-        Current situation of the user/task.
-
-    action_rewards:
-        Previously observed average reward for each action.
-
-    epsilon:
-        Probability of exploring a random action.
-    """
-
-    # Explore
+    # Exploration
     if random.random() < epsilon:
         return random.choice(ACTIONS)
 
-    # If we don't have previous experience,
-    # choose a random action.
+    # No previous experience
     if not action_rewards:
         return random.choice(ACTIONS)
 
-    # Exploit the action with the highest reward.
-    return max(
-        action_rewards,
-        key=action_rewards.get
-    )
+    # Convert current state into features
+    features = state_to_features(state)
+
+    # For now, use the state features to slightly adjust
+    # the learned action reward.
+    state_score = sum(features) / len(features)
+
+    action_scores = {}
+
+    for action, reward in action_rewards.items():
+        action_scores[action] = reward + state_score * 0.1
+
+    return max(action_scores, key=action_scores.get)

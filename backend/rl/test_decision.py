@@ -12,7 +12,7 @@ if __name__ == "__main__":
     }
 
     decision = make_decision(
-        user_id=1,
+        user_id=3,
         state=state,
         epsilon=0.0
     )

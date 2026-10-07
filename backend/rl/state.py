@@ -16,3 +16,18 @@ def build_task_state(
         "available_time": available_time,
         "success_rate": success_rate
     }
+
+
+def state_to_features(state: dict):
+    difficulty_map = {
+        "easy": 0.0,
+        "medium": 0.5,
+        "hard": 1.0
+    }
+
+    difficulty = state.get("difficulty", "medium").lower()
+
+    return [
+        difficulty_map.get(difficulty, 0.5),
+        state.get("success_rate", 0.0)
+    ]
