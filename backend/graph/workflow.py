@@ -77,14 +77,14 @@ def planner_node(state:AuraState):
 # RL Decision Node
 # -------------------------
 
-def rl_node(state:AuraState):
-
+def rl_node(state):
     db = SessionLocal()
 
     try:
         updated_tasks = []
+
         for task_data in state["tasks"]:
-            #get the real task object from database
+
             task = db.query(Task).filter(
                 Task.id == task_data["id"],
                 Task.user_id == state["user_id"]
@@ -93,7 +93,6 @@ def rl_node(state:AuraState):
             if task is None:
                 continue
 
-            # Let RL choose an action
             decision = choose_task_action(
                 user_id=state["user_id"],
                 task=task,
@@ -104,7 +103,10 @@ def rl_node(state:AuraState):
                 "id": task.id,
                 "title": task.title,
                 "description": task.description,
-                "rl_action": decision["action"]
+                "rl_action": decision["action"],
+                "state": decision["state"],
+                "state_key": decision["state_key"],
+                "action_rewards": decision["action_rewards"]
             })
 
         return {
@@ -141,9 +143,7 @@ def execution_node(state: AuraState):
 
         action = task_data["rl_action"]
 
-        # Temporary safety test:
-        if action == "split_task":
-            action = "schedule_task"
+        
 
         result = execute_action(
             task=task,

@@ -19,5 +19,6 @@ if __name__ == "__main__":
 
     print("\n===== AURA DECISION =====")
     print("State:", decision["state"])
+    print("State Key:", decision["state_key"])
     print("Action rewards:", decision["action_rewards"])
     print("Selected action:", decision["action"])
