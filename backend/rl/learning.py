@@ -8,11 +8,6 @@ def learn_from_outcome(
     action: str,
     result: str
 ):
-    """
-    Convert a task outcome into a reward
-    and store the RL experience.
-    """
-
     rewards = {
         "completed": 1.0,
         "failed": -1.0,

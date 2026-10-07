@@ -9,6 +9,7 @@ from backend.rl.user_stats import calculate_success_rate
 from backend.rl.state import build_task_state
 from backend.database.connection import SessionLocal
 from backend.models.task import Task
+from backend.rl.action_executor import execute_action
 
 
 # AURA State
@@ -113,18 +114,67 @@ def rl_node(state:AuraState):
     finally:
         db.close()
 
+
+# -------------------------
+# Action Execution Node
+# -------------------------
+def execution_node(state: AuraState):
+
+    executed_tasks = []
+
+    for task_data in state["tasks"]:
+
+        # Get the real task from database
+        db = SessionLocal()
+
+        try:
+            task = db.query(Task).filter(
+                Task.id == task_data["id"],
+                Task.user_id == state["user_id"]
+            ).first()
+
+        finally:
+            db.close()
+
+        if task is None:
+            continue
+
+        action = task_data["rl_action"]
+
+        # Temporary safety test:
+        if action == "split_task":
+            action = "schedule_task"
+
+        result = execute_action(
+            task=task,
+            action=action,
+            user_id=state["user_id"]
+        )
+
+        executed_tasks.append({
+            **task_data,
+            "execution_result": result["message"]
+        })
+
+    return {
+        "tasks": executed_tasks
+    }
+
+
 graph = StateGraph(AuraState)
 
 # add node
 graph.add_node("goal_analyzer", goal_node)
 graph.add_node("planner",planner_node)
 graph.add_node("rl",rl_node)
+graph.add_node("execution", execution_node)
 
 # connect node
 graph.add_edge(START, "goal_analyzer")
 graph.add_edge("goal_analyzer","planner")
 graph.add_edge("planner", "rl")
-graph.add_edge("rl",END)
+graph.add_edge("rl","execution")
+graph.add_edge("execution", END)
 
 # compile
 aura = graph.compile()
@@ -171,3 +221,4 @@ if __name__ == "__main__":
         print(f"\nTask {i}: {task['title']}")
         print("Description:", task["description"])
         print("RL Action:", task["rl_action"])
+        print("Execution:", task["execution_result"])

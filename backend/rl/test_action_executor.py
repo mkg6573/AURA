@@ -14,13 +14,20 @@ try:
         print("Parent Task ID:", task.parent_task_id)
         result = execute_action(
             task=task,
-            action=task.rl_action
+            action="split_task",
+            user_id=1
         )
 
         print("\n===== ACTION EXECUTION =====")
         print("Task:", task.title)
         print("Action:", task.rl_action)
         print("Result:", result["message"])
+
+        print("\n===== SUBTASKS =====")
+
+        for subtask in result["subtasks"]:
+            print("Subtask ID:", subtask["id"])
+            print("Title:", subtask["title"])
 
 finally:
     db.close()

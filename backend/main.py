@@ -13,6 +13,9 @@ from backend.database.outcome_repository import (create_outcome,get_outcomes)
 from backend.agents.reflection import reflect_on_outcomes
 from backend.database.experience_repository import create_experience
 from backend.rl.learning import learn_from_outcome
+from backend.database.connection import SessionLocal
+from backend.models.task import Task
+from backend.rl.user_stats import calculate_success_rate
 
 
 app = FastAPI(
@@ -242,8 +245,14 @@ def record_task_outcome(
     request: OutcomeRequest,
     current_user_id: int = Depends(get_current_user)
 ):
+    # --------------------------------
+    # 1. Calculate reward
+    # --------------------------------
     reward = calculate_reward(request.result)
 
+    # --------------------------------
+    # 2. Save task outcome
+    # --------------------------------
     outcome = create_outcome(
         user_id=current_user_id,
         task_id=task_id,
@@ -261,16 +270,56 @@ def record_task_outcome(
             detail="Task not found"
         )
 
-    # Temporary state
+    # --------------------------------
+    # 3. Get the real task
+    # --------------------------------
+    db = SessionLocal()
+
+    try:
+        task = db.query(Task).filter(
+            Task.id == task_id,
+            Task.user_id == current_user_id
+        ).first()
+
+    finally:
+        db.close()
+
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
+
+    # --------------------------------
+    # 4. Get the RL action
+    # --------------------------------
+    action = task.rl_action
+
+    if action is None:
+        raise HTTPException(
+            status_code=400,
+            detail="No RL action found for this task"
+        )
+
+    # --------------------------------
+    # 5. Build RL state
+    # --------------------------------
+    success_rate = calculate_success_rate(current_user_id)
+
     state = {
-        "task_id": task_id,
+        "task_id": task.id,
+        "task_title": task.title,
+        "priority": task.priority,
+        "status": task.status,
+        "deadline": task.deadline,
+        "available_time": "2 hours every day",
+        "success_rate": success_rate,
         "result": request.result
     }
 
-    # Temporary action
-    action = "schedule_task"
-
-    # Learn from the actual outcome
+    # --------------------------------
+    # 6. Learn from outcome
+    # --------------------------------
     experience = learn_from_outcome(
         user_id=current_user_id,
         task_id=task_id,
@@ -279,6 +328,9 @@ def record_task_outcome(
         result=request.result
     )
 
+    # --------------------------------
+    # 7. Return response
+    # --------------------------------
     return {
         "id": outcome.id,
         "task_id": outcome.task_id,
@@ -286,6 +338,7 @@ def record_task_outcome(
         "feedback": outcome.feedback,
         "reward": outcome.reward,
         "completed_at": outcome.completed_at,
+        "rl_action": action,
         "experience_id": experience.id
     }
 
