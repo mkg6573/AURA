@@ -48,3 +48,29 @@ def get_experiences(user_id: int):
 
     finally:
         db.close()
+
+
+def delete_experiences_by_task(
+    user_id: int,
+    task_id: int
+):
+    db = SessionLocal()
+
+    try:
+        deleted_count = db.query(Experience).filter(
+            Experience.user_id == user_id,
+            Experience.task_id == task_id
+        ).delete(
+            synchronize_session=False
+        )
+
+        db.commit()
+
+        return deleted_count
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()

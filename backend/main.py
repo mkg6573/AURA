@@ -246,12 +246,61 @@ def record_task_outcome(
     current_user_id: int = Depends(get_current_user)
 ):
     # --------------------------------
-    # 1. Calculate reward
+    # 1. Get the real task
+    # --------------------------------
+    db = SessionLocal()
+
+    try:
+        task = db.query(Task).filter(
+            Task.id == task_id,
+            Task.user_id == current_user_id
+        ).first()
+    finally:
+        db.close()
+
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
+
+    # --------------------------------
+    # 2. Get the RL action
+    # --------------------------------
+    action = task.rl_action
+
+    if action is None:
+        raise HTTPException(
+            status_code=400,
+            detail="No RL action found for this task"
+        )
+
+    # --------------------------------
+    # 3. Get success rate BEFORE outcome
+    # --------------------------------
+    success_rate = calculate_success_rate(current_user_id)
+
+    # --------------------------------
+    # 4. Build RL state
+    # --------------------------------
+    state = {
+        "task_id": task.id,
+        "task_title": task.title,
+        "priority": task.priority,
+        "status": task.status,
+        "deadline": task.deadline,
+        "available_time": "2 hours every day",
+        "success_rate": success_rate,
+        "difficulty": task.difficulty
+    }
+
+    # --------------------------------
+    # 5. Calculate reward
     # --------------------------------
     reward = calculate_reward(request.result)
 
     # --------------------------------
-    # 2. Save task outcome
+    # 6. Save task outcome
     # --------------------------------
     outcome = create_outcome(
         user_id=current_user_id,
@@ -271,65 +320,35 @@ def record_task_outcome(
         )
 
     # --------------------------------
-    # 3. Get the real task
+    # 7. Update task status
     # --------------------------------
-    db = SessionLocal()
+    if request.result == "completed":
+        update_task_status(
+            task_id=task_id,
+            status="completed",
+            user_id=current_user_id
+        )
 
-    try:
-        task = db.query(Task).filter(
-            Task.id == task_id,
-            Task.user_id == current_user_id
-        ).first()
-
-    finally:
-        db.close()
-
-    if task is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Task not found"
+    elif request.result == "failed":
+        update_task_status(
+            task_id=task_id,
+            status="cancelled",
+            user_id=current_user_id
         )
 
     # --------------------------------
-    # 4. Get the RL action
-    # --------------------------------
-    action = task.rl_action
-
-    if action is None:
-        raise HTTPException(
-            status_code=400,
-            detail="No RL action found for this task"
-        )
-
-    # --------------------------------
-    # 5. Build RL state
-    # --------------------------------
-    success_rate = calculate_success_rate(current_user_id)
-
-    state = {
-        "task_id": task.id,
-        "task_title": task.title,
-        "priority": task.priority,
-        "status": task.status,
-        "deadline": task.deadline,
-        "available_time": "2 hours every day",
-        "success_rate": success_rate,
-        "result": request.result
-    }
-
-    # --------------------------------
-    # 6. Learn from outcome
+    # 8. Learn from outcome
     # --------------------------------
     experience = learn_from_outcome(
         user_id=current_user_id,
         task_id=task_id,
         state=state,
         action=action,
-        result=request.result
+        reward=reward
     )
 
     # --------------------------------
-    # 7. Return response
+    # 9. Return response
     # --------------------------------
     return {
         "id": outcome.id,
@@ -339,13 +358,14 @@ def record_task_outcome(
         "reward": outcome.reward,
         "completed_at": outcome.completed_at,
         "rl_action": action,
+        "rl_state": state,
         "experience_id": experience.id
     }
 
 
 @app.get("/outcomes")
 def get_my_outcomes(
-    current_user_id:int =Depends(get_current_user)
+    current_user_id: int = Depends(get_current_user)
 ):
     outcomes = get_outcomes(current_user_id)
 

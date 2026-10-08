@@ -1,25 +1,43 @@
 from backend.rl.learning import learn_from_outcome
+from backend.rl.rewards import calculate_action_rewards
 
 
 if __name__ == "__main__":
 
+    user_id = 3
+
+    # Same state AURA has already learned about
     state = {
-        "task_type": "study",
-        "difficulty": "medium",
-        "available_time": "2 hours",
+        "task_id": 999,
+        "task_title": "Test medium task",
+        "priority": "medium",
+        "status": "pending",
         "deadline": "30 days",
-        "success_rate": 0.8
+        "available_time": "2 hours",
+        "success_rate": 0.5625,
+        "difficulty": "medium"
     }
 
+    # Simulate a negative result for split_task
     experience = learn_from_outcome(
-        user_id=1,
-        task_id=1,
+        user_id=user_id,
+        task_id=999,
         state=state,
-        action="schedule_task",
-        result="completed"
+        action="split_task",
+        result="skipped"
     )
 
-    print("\n===== LEARNING FROM OUTCOME =====")
-    print("State:", experience.state)
+    print("\n===== NEW LEARNING EXPERIENCE =====")
+    print("Experience ID:", experience.id)
     print("Action:", experience.action)
     print("Reward:", experience.reward)
+
+    # Calculate rewards again after the new experience
+    action_rewards = calculate_action_rewards(
+        user_id=user_id
+    )
+
+    print("\n===== UPDATED ACTION REWARDS =====")
+
+    for state_key, rewards in action_rewards.items():
+        print(f"{state_key}: {rewards}")

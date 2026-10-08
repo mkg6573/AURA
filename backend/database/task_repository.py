@@ -148,3 +148,36 @@ def create_subtask(
 
     finally:
         db.close()
+
+
+def delete_test_tasks(user_id: int):
+    db = SessionLocal()
+
+    try:
+        test_keywords = [
+            "Test AURA API",
+            "Test subtask",
+            "Test easy task",
+            "Test hard task"
+        ]
+
+        tasks = db.query(Task).filter(
+            Task.user_id == user_id,
+            Task.title.in_(test_keywords)
+        ).all()
+
+        deleted_count = len(tasks)
+
+        for task in tasks:
+            db.delete(task)
+
+        db.commit()
+
+        return deleted_count
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()

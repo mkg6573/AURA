@@ -59,6 +59,15 @@ def planner_node(state:AuraState):
         for task in plan.tasks
     ]
 
+    print("\n===== PLANNER TASKS =====")
+
+    for task in tasks:
+        print(
+            task["title"],
+            "| difficulty:",
+            task["difficulty"]
+        )
+
     # save tasks to database(neon)
     saved_tasks = save_tasks(tasks,user_id=state["user_id"])
 
@@ -95,11 +104,25 @@ def rl_node(state):
             if task is None:
                 continue
 
+            print(
+                "RL reading:",
+                task.title,
+                "| difficulty:",
+                task.difficulty
+            )
+
             decision = choose_task_action(
                 user_id=state["user_id"],
                 task=task,
                 available_time=state["available_time"],
                 difficulty=task.difficulty
+            )
+
+            print(
+                "RL state:",
+                task.title,
+                "| difficulty:", task.difficulty,
+                "| state_key:", decision["state_key"]
             )
 
             updated_tasks.append({
@@ -187,41 +210,41 @@ aura = graph.compile()
 # Test
 # -------------------------
 
-if __name__ == "__main__":
+# if __name__ == "__main__":
 
-    result = aura.invoke({
+#     result = aura.invoke({
 
-        "user_input":
-        "I have an AI exam in 30 days. "
-        "I can study 2 hours every day "
-        "and I want to score above 80%",
+#         "user_input":
+#         "I have an AI exam in 30 days. "
+#         "I can study 2 hours every day "
+#         "and I want to score above 80%",
 
-        "user_id":1,
+#         "user_id":1,
 
-        "goal": "",
-        "deadline": "",
-        "available_time": "",
-        "target": "",
+#         "goal": "",
+#         "deadline": "",
+#         "available_time": "",
+#         "target": "",
 
-        "tasks": [],
+#         "tasks": [],
 
-        "response": ""
-    })
-
-
-    print("\n===== AURA GOAL =====")
-
-    print("Goal:", result["goal"])
-    print("Deadline:", result["deadline"])
-    print("Available Time:", result["available_time"])
-    print("Target:", result["target"])
+#         "response": ""
+#     })
 
 
-    print("\n===== AURA TASKS =====")
+#     print("\n===== AURA GOAL =====")
 
-    for i, task in enumerate(result["tasks"], start=1):
+#     print("Goal:", result["goal"])
+#     print("Deadline:", result["deadline"])
+#     print("Available Time:", result["available_time"])
+#     print("Target:", result["target"])
 
-        print(f"\nTask {i}: {task['title']}")
-        print("Description:", task["description"])
-        print("RL Action:", task["rl_action"])
-        print("Execution:", task["execution_result"])
+
+#     print("\n===== AURA TASKS =====")
+
+#     for i, task in enumerate(result["tasks"], start=1):
+
+#         print(f"\nTask {i}: {task['title']}")
+#         print("Description:", task["description"])
+#         print("RL Action:", task["rl_action"])
+#         print("Execution:", task["execution_result"])

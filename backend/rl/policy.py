@@ -24,7 +24,6 @@ def choose_action(
         return random.choice(ACTIONS)
 
     # 3. Exploitation
-    # Choose the action with the highest learned reward.
     return max(
         action_rewards,
         key=action_rewards.get
