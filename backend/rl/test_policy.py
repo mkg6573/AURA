@@ -1,4 +1,4 @@
-from backend.rl.policy import choose_action
+from backend.rl.policy import choose_action, calculate_epsilon
 
 
 if __name__ == "__main__":
@@ -18,14 +18,26 @@ if __name__ == "__main__":
         "decrease_duration": 0.1,
         "reschedule_task": 0.3
     }
- 
+
+    # Test action selection
     action = choose_action(
         state=state,
         action_rewards=action_rewards,
-        epsilon=0.0
+        epsilon=1.0
     )
 
     print("\n===== RL DECISION =====")
     print("State:", state)
     print("Known rewards:", action_rewards)
     print("Selected action:", action)
+
+    # Test adaptive epsilon
+    print("\n===== ADAPTIVE EPSILON =====")
+
+    for count in [0, 4, 5, 10, 19, 20, 50]:
+        print(
+            "Experiences:",
+            count,
+            "| Epsilon:",
+            calculate_epsilon(count)
+        )

@@ -24,7 +24,7 @@ if __name__ == "__main__":
         task_id=999,
         state=state,
         action="split_task",
-        result="skipped"
+        reward=-0.5
     )
 
     print("\n===== NEW LEARNING EXPERIENCE =====")

@@ -24,14 +24,25 @@ def state_to_features(state: dict):
 
     difficulty = state.get("difficulty", "medium").lower()
 
+    available_time = state.get("available_time", "")
+    available_hours = 0.0
+
+    if "hour" in available_time.lower():
+        try:
+            available_hours = float(available_time.split()[0])
+        except (ValueError, IndexError):
+            available_hours = 0.0
+
     return [
         difficulty_map.get(difficulty, 0.5),
-        state.get("success_rate", 0.0)
+        state.get("success_rate", 0.0),
+        available_hours
     ]
 
 
 def get_state_key(state: dict):
     difficulty = state.get("difficulty", "medium").lower()
+
     success_rate = state.get("success_rate", 0.0)
 
     if success_rate < 0.4:
@@ -41,4 +52,20 @@ def get_state_key(state: dict):
     else:
         success_level = "high"
 
-    return f"{difficulty}_{success_level}"
+    available_time = state.get("available_time", "")
+    available_hours = 0
+
+    if "hour" in available_time.lower():
+        try:
+            available_hours = float(available_time.split()[0])
+        except (ValueError, IndexError):
+            available_hours = 0
+
+    if available_hours <= 1:
+        time_level = "low"
+    elif available_hours <= 3:
+        time_level = "medium"
+    else:
+        time_level = "high"
+
+    return f"{difficulty}_{success_level}_{time_level}"

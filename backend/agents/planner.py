@@ -16,6 +16,7 @@ class Task(BaseModel):
         description="Difficulty of the task: easy, medium, or hard"
     )
 
+
 # Represents the complete plan
 class Plan(BaseModel):
     tasks: list[Task] = Field(
@@ -31,7 +32,8 @@ def create_plan(
     goal: str,
     deadline: str,
     available_time: str,
-    target: str
+    target: str,
+    reflection: str = ""
 ) -> Plan:
 
     prompt = f"""
@@ -53,6 +55,11 @@ Available Time:
 
 Target:
 {target}
+
+
+PREVIOUS REFLECTION
+-------------------
+{reflection}
 
 
 IMPORTANT RULES
@@ -105,19 +112,42 @@ IMPORTANT RULES
 20. Return the difficulty for every task in the structured Plan object.
 
 
+REFLECTION RULES
+---------------
+
+21. Use the previous reflection only when it is relevant
+    to improving the new plan.
+
+22. If the reflection identifies that the user struggles
+    with large or complex tasks, make the tasks more manageable.
+
+23. If the reflection recommends breaking large topics
+    into smaller tasks, follow that recommendation.
+
+24. Do NOT blindly follow the reflection if it is unrelated
+    to the current goal.
+
+25. Do NOT invent user behavior that is not present
+    in the previous reflection.
+
+
 EXAMPLE
 -------
 
 Goal:
 Prepare for an AI exam.
 
+Previous Reflection:
+The user struggles with large tasks.
+Break large topics into smaller manageable tasks.
+
 Good tasks:
-- Study AI fundamentals
-- Study Machine Learning
-- Study Deep Learning
-- Practice AI questions
+- Review AI fundamentals
+- Study Machine Learning fundamentals
+- Practice basic Machine Learning problems
+- Study Deep Learning concepts
+- Practice Deep Learning problems
 - Solve previous exam questions
-- Take mock tests
 - Analyze mistakes
 - Revise weak topics
 
@@ -129,7 +159,8 @@ Bad tasks:
 - Watch a specific YouTube video
 
 
-Now decompose the user's goal into major actionable tasks.
+Now decompose the user's goal into major actionable tasks
+while appropriately using the previous reflection.
 """
 
     result = structured_llm.invoke(prompt)

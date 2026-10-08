@@ -19,6 +19,7 @@ def save_tasks(tasks: list, user_id: int):
                 status="pending",
                 priority="medium",
                 difficulty=task.get("difficulty", "medium"),
+                available_time=task.get("available_time"),
                 user_id=user_id
             )
 

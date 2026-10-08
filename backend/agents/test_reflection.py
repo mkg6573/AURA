@@ -5,33 +5,26 @@ if __name__ == "__main__":
 
     outcomes = [
         {
+            "task": "Study Python basics",
+            "result": "completed",
+            "feedback": "The task was easy to complete."
+        },
+        {
             "task": "Study Machine Learning",
-            "result": "completed",
-            "reward": 1.0
-        },
-        {
-            "task": "Practice ML questions",
-            "result": "completed",
-            "reward": 1.0
-        },
-        {
-            "task": "Watch lecture",
-            "result": "skipped",
-            "reward": -0.5
-        },
-        {
-            "task": "Take mock test",
             "result": "failed",
-            "reward": -1.0
+            "feedback": "The topic was too large for one session."
+        },
+        {
+            "task": "Practice Python problems",
+            "result": "completed",
+            "feedback": "Practicing smaller problems worked well."
         }
     ]
 
     reflection = reflect_on_outcomes(outcomes)
 
-    print("\n===== AURA REFLECTION =====")
-
-    print("\nSummary:")
-    print(reflection.summary)
+    print("\n===== REFLECTION =====")
+    print("Summary:", reflection.summary)
 
     print("\nStrengths:")
     for strength in reflection.strengths:

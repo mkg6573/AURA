@@ -10,6 +10,7 @@ from backend.rl.state import build_task_state
 from backend.database.connection import SessionLocal
 from backend.models.task import Task
 from backend.rl.action_executor import execute_action
+from backend.database.reflection_repository import get_latest_reflection
 
 
 # AURA State
@@ -20,6 +21,7 @@ class AuraState(TypedDict):
     deadline: str
     available_time: str
     target: str
+    reflection: str
     tasks: list
     response: str
 
@@ -37,6 +39,35 @@ def goal_node(state: AuraState):
         "target": result.target
     }
 
+def reflection_node(state: AuraState):
+
+    reflection = get_latest_reflection(
+        user_id=state["user_id"]
+    )
+
+    if reflection is None:
+        return {
+            "reflection": ""
+        }
+
+    reflection_text = f"""
+Summary:
+{reflection.summary}
+
+Strengths:
+{reflection.strengths}
+
+Weaknesses:
+{reflection.weaknesses}
+
+Recommendation:
+{reflection.recommendation}
+"""
+
+    return {
+        "reflection": reflection_text
+    }
+
 
 # -------------------------
 # Planner Node
@@ -47,14 +78,16 @@ def planner_node(state:AuraState):
         goal=state["goal"],
         deadline=state["deadline"],
         available_time=state["available_time"],
-        target=state["target"]
+        target=state["target"],
+        reflection=state["reflection"]
     )
 
     tasks = [
         {
             "title":task.title,
             "description":task.description,
-            "difficulty": task.difficulty
+            "difficulty": task.difficulty,
+            "available_time": state["available_time"]
         }
         for task in plan.tasks
     ]
@@ -77,7 +110,8 @@ def planner_node(state:AuraState):
                 "id":task.id,
                 "title":task.title,
                 "description":task.description,
-                "difficulty": task.difficulty
+                "difficulty": task.difficulty,
+                "available_time": task.available_time
             }
             for task in saved_tasks
         ]
@@ -129,6 +163,8 @@ def rl_node(state):
                 "id": task.id,
                 "title": task.title,
                 "description": task.description,
+                "difficulty": task.difficulty,
+                "available_time": task.available_time,
                 "rl_action": decision["action"],
                 "state": decision["state"],
                 "state_key": decision["state_key"],
@@ -194,57 +230,15 @@ graph.add_node("goal_analyzer", goal_node)
 graph.add_node("planner",planner_node)
 graph.add_node("rl",rl_node)
 graph.add_node("execution", execution_node)
+graph.add_node("reflection", reflection_node)
 
 # connect node
 graph.add_edge(START, "goal_analyzer")
-graph.add_edge("goal_analyzer","planner")
+graph.add_edge("goal_analyzer", "reflection")
+graph.add_edge("reflection", "planner")
 graph.add_edge("planner", "rl")
 graph.add_edge("rl","execution")
 graph.add_edge("execution", END)
 
 # compile
 aura = graph.compile()
-
-
-# -------------------------
-# Test
-# -------------------------
-
-# if __name__ == "__main__":
-
-#     result = aura.invoke({
-
-#         "user_input":
-#         "I have an AI exam in 30 days. "
-#         "I can study 2 hours every day "
-#         "and I want to score above 80%",
-
-#         "user_id":1,
-
-#         "goal": "",
-#         "deadline": "",
-#         "available_time": "",
-#         "target": "",
-
-#         "tasks": [],
-
-#         "response": ""
-#     })
-
-
-#     print("\n===== AURA GOAL =====")
-
-#     print("Goal:", result["goal"])
-#     print("Deadline:", result["deadline"])
-#     print("Available Time:", result["available_time"])
-#     print("Target:", result["target"])
-
-
-#     print("\n===== AURA TASKS =====")
-
-#     for i, task in enumerate(result["tasks"], start=1):
-
-#         print(f"\nTask {i}: {task['title']}")
-#         print("Description:", task["description"])
-#         print("RL Action:", task["rl_action"])
-#         print("Execution:", task["execution_result"])

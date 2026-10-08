@@ -60,4 +60,33 @@ def get_outcomes(user_id:int):
     finally:
         db.close()
 
-        
+
+def get_reflection_outcomes(user_id: int, limit: int = 10):
+    db = SessionLocal()
+
+    try:
+        outcomes = db.query(
+            TaskOutcome,
+            Task.title
+        ).join(
+            Task,
+            Task.id == TaskOutcome.task_id
+        ).filter(
+            TaskOutcome.user_id == user_id
+        ).order_by(
+            TaskOutcome.created_at.desc()
+        ).limit(limit).all()
+
+        reflection_outcomes = []
+
+        for outcome, task_title in outcomes:
+            reflection_outcomes.append({
+                "task": task_title,
+                "result": outcome.result,
+                "feedback": outcome.feedback
+            })
+
+        return reflection_outcomes
+
+    finally:
+        db.close()

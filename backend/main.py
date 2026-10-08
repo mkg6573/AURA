@@ -289,7 +289,7 @@ def record_task_outcome(
         "priority": task.priority,
         "status": task.status,
         "deadline": task.deadline,
-        "available_time": "2 hours every day",
+        "available_time": task.available_time,
         "success_rate": success_rate,
         "difficulty": task.difficulty
     }
