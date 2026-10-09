@@ -57,6 +57,11 @@ class Task(Base):
         nullable=True
     )
 
+    duration_minutes = Column(
+        Integer, 
+        nullable=True
+    )
+
     deadline = Column(
         String(100),
         nullable=True
@@ -65,6 +70,11 @@ class Task(Base):
     created_at = Column(
         DateTime(timezone=True),
         server_default=func.now()
+    )
+
+    scheduled_at = Column(
+        DateTime(timezone=True),
+        nullable=True
     )
 
     completed_at = Column(

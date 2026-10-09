@@ -90,3 +90,36 @@ def get_reflection_outcomes(user_id: int, limit: int = 10):
 
     finally:
         db.close()
+
+
+def should_reflect(user_id: int, interval: int = 5) -> bool:
+    db = SessionLocal()
+
+    try:
+        # Get the latest reflection
+        from backend.models.reflection import ReflectionRecord
+
+        latest_reflection = db.query(
+            ReflectionRecord
+        ).filter(
+            ReflectionRecord.user_id == user_id
+        ).order_by(
+            ReflectionRecord.created_at.desc()
+        ).first()
+
+        # Get outcomes after the latest reflection
+        query = db.query(TaskOutcome).filter(
+            TaskOutcome.user_id == user_id
+        )
+
+        if latest_reflection is not None:
+            query = query.filter(
+                TaskOutcome.created_at > latest_reflection.created_at
+            )
+
+        new_outcome_count = query.count()
+
+        return new_outcome_count >= interval
+
+    finally:
+        db.close()

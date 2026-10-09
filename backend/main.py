@@ -16,6 +16,8 @@ from backend.rl.learning import learn_from_outcome
 from backend.database.connection import SessionLocal
 from backend.models.task import Task
 from backend.rl.user_stats import calculate_success_rate
+from backend.database.outcome_repository import should_reflect
+from backend.agents.reflection_service import generate_and_save_reflection
 
 
 app = FastAPI(
@@ -348,7 +350,20 @@ def record_task_outcome(
     )
 
     # --------------------------------
-    # 9. Return response
+    # 9. Generate reflection if needed
+    # --------------------------------
+    reflection = None
+
+    if should_reflect(
+        user_id=current_user_id,
+        interval=5
+    ):
+        reflection = generate_and_save_reflection(
+            user_id=current_user_id
+        )
+
+    # --------------------------------
+    # 10. Return response
     # --------------------------------
     return {
         "id": outcome.id,
@@ -359,7 +374,16 @@ def record_task_outcome(
         "completed_at": outcome.completed_at,
         "rl_action": action,
         "rl_state": state,
-        "experience_id": experience.id
+        "experience_id": experience.id,
+        "reflection": (
+            {
+                "id": reflection.id,
+                "summary": reflection.summary,
+                "recommendation": reflection.recommendation
+            }
+            if reflection is not None
+            else None
+        )
     }
 
 

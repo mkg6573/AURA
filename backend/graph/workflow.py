@@ -186,41 +186,67 @@ def execution_node(state: AuraState):
 
     executed_tasks = []
 
-    for task_data in state["tasks"]:
+    db = SessionLocal()
 
-        # Get the real task from database
-        db = SessionLocal()
+    try:
 
-        try:
+        for task_data in state["tasks"]:
+
             task = db.query(Task).filter(
                 Task.id == task_data["id"],
                 Task.user_id == state["user_id"]
             ).first()
 
-        finally:
-            db.close()
+            if task is None:
+                continue
 
-        if task is None:
-            continue
+            action = task_data["rl_action"]
 
-        action = task_data["rl_action"]
+            print(
+                "Executing:",
+                task.title,
+                "| action:",
+                action
+            )
 
-        
+            # These actions need a scheduled time.
+            # We will implement AURA's automatic time selection later.
+            if action in ["schedule_task", "reschedule_task"]:
 
-        result = execute_action(
-            task=task,
-            action=action,
-            user_id=state["user_id"]
-        )
+                executed_tasks.append({
+                    **task_data,
+                    "execution_result": (
+                        f"Action '{action}' selected for "
+                        f"'{task.title}', but scheduled time "
+                        f"is not available yet."
+                    )
+                })
 
-        executed_tasks.append({
-            **task_data,
-            "execution_result": result["message"]
-        })
+                continue
 
-    return {
-        "tasks": executed_tasks
-    }
+            # Execute the RL action
+            result = execute_action(
+                task=task,
+                action=action,
+                user_id=state["user_id"]
+            )
+
+            executed_tasks.append({
+                **task_data,
+                "execution_result": result["message"]
+            })
+
+            print(
+                "Execution result:",
+                result["message"]
+            )
+
+        return {
+            "tasks": executed_tasks
+        }
+
+    finally:
+        db.close()
 
 
 graph = StateGraph(AuraState)

@@ -134,7 +134,10 @@ def create_subtask(
             description=description,
             status="pending",
             priority=parent_task.priority,
-            deadline=parent_task.deadline
+            deadline=parent_task.deadline,
+            difficulty=parent_task.difficulty,
+            available_time=parent_task.available_time,
+            scheduled_at=parent_task.scheduled_at
         )
 
         db.add(subtask)
@@ -175,6 +178,67 @@ def delete_test_tasks(user_id: int):
         db.commit()
 
         return deleted_count
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
+
+def schedule_task(
+    task_id: int,
+    user_id: int,
+    scheduled_at: datetime
+):
+    db = SessionLocal()
+
+    try:
+        task = db.query(Task).filter(
+            Task.id == task_id,
+            Task.user_id == user_id
+        ).first()
+
+        if task is None:
+            return None
+
+        task.scheduled_at = scheduled_at
+
+        db.commit()
+        db.refresh(task)
+
+        return task
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        db.close()
+
+
+def update_task_duration(
+    task_id: int,
+    user_id: int,
+    duration_minutes: int
+):
+    db = SessionLocal()
+
+    try:
+        task = db.query(Task).filter(
+            Task.id == task_id,
+            Task.user_id == user_id
+        ).first()
+
+        if task is None:
+            return None
+
+        task.duration_minutes = duration_minutes
+
+        db.commit()
+        db.refresh(task)
+
+        return task
 
     except Exception:
         db.rollback()
