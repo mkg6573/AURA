@@ -1,14 +1,17 @@
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from backend.rl.learning import learn_from_outcome
 from backend.rl.rewards import calculate_action_rewards
+from backend.rl.state import get_state_key
 
 
-if __name__ == "__main__":
-
+def test_negative_reward_learning():
     user_id = 3
+    task_id = 999
 
-    # Same state AURA has already learned about
     state = {
-        "task_id": 999,
+        "task_id": task_id,
         "task_title": "Test medium task",
         "priority": "medium",
         "status": "pending",
@@ -18,26 +21,69 @@ if __name__ == "__main__":
         "difficulty": "medium"
     }
 
-    # Simulate a negative result for split_task
-    experience = learn_from_outcome(
-        user_id=user_id,
-        task_id=999,
-        state=state,
-        action="split_task",
-        reward=-0.5
-    )
+    # Store experiences in memory instead of Neon.
+    experiences = []
 
-    print("\n===== NEW LEARNING EXPERIENCE =====")
-    print("Experience ID:", experience.id)
-    print("Action:", experience.action)
-    print("Reward:", experience.reward)
+    def mock_get_experiences(requested_user_id):
+        assert requested_user_id == user_id
+        return list(experiences)
 
-    # Calculate rewards again after the new experience
-    action_rewards = calculate_action_rewards(
-        user_id=user_id
-    )
+    def mock_create_experience(
+        user_id,
+        task_id,
+        state,
+        action,
+        reward
+    ):
+        experience = SimpleNamespace(
+            id=len(experiences) + 1,
+            user_id=user_id,
+            task_id=task_id,
+            state=state,
+            action=action,
+            reward=reward
+        )
 
-    print("\n===== UPDATED ACTION REWARDS =====")
+        experiences.append(experience)
+        return experience
 
-    for state_key, rewards in action_rewards.items():
-        print(f"{state_key}: {rewards}")
+    with (
+        patch(
+            "backend.rl.experience.create_experience",
+            side_effect=mock_create_experience
+        ),
+        patch(
+            "backend.rl.rewards.get_experiences",
+            side_effect=mock_get_experiences
+        )
+    ):
+        experience = learn_from_outcome(
+            user_id=user_id,
+            task_id=task_id,
+            state=state,
+            action="split_task",
+            reward=-0.5
+        )
+
+        print("\n===== NEW LEARNING EXPERIENCE =====")
+        print("Experience ID:", experience.id)
+        print("Action:", experience.action)
+        print("Reward:", experience.reward)
+
+        action_rewards = calculate_action_rewards(
+            user_id=user_id
+        )
+
+        state_key = get_state_key(state)
+        learned_rewards = action_rewards[state_key]
+
+        print("\n===== UPDATED ACTION REWARDS =====")
+        print(learned_rewards)
+
+        assert learned_rewards["split_task"] == -0.5
+
+        print("\nNegative-reward learning test passed!")
+
+
+if __name__ == "__main__":
+    test_negative_reward_learning()

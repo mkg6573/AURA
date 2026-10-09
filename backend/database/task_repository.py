@@ -41,11 +41,18 @@ def save_tasks(tasks: list, user_id: int):
         db.close()
 
 
-def get_tasks(user_id:int):
+def get_tasks(user_id: int):
     db = SessionLocal()
+
     try:
-        tasks = db.query(Task).filter(Task.user_id==user_id)
+        tasks = (
+            db.query(Task)
+            .filter(Task.user_id == user_id)
+            .all()
+        )
+
         return tasks
+
     finally:
         db.close()
 

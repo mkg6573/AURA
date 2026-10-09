@@ -19,6 +19,13 @@ def choose_schedule_time(
     if duration_minutes <= 0:
         raise ValueError("duration_minutes must be positive")
 
+    if duration_minutes > (
+        (STUDY_END_HOUR - STUDY_START_HOUR) * 60
+    ):
+        raise ValueError(
+            "Task duration cannot exceed 240 minutes"
+        )
+
     # Start at the preferred time today.
     scheduled_at = now.replace(
         hour=preferred_hour,
@@ -31,7 +38,7 @@ def choose_schedule_time(
     if scheduled_at <= now:
         scheduled_at += timedelta(days=1)
 
-    # Respect the end of the study window.
+    # Ensure the task fits within the study window.
     study_end = scheduled_at.replace(
         hour=STUDY_END_HOUR,
         minute=0,
@@ -39,8 +46,10 @@ def choose_schedule_time(
         microsecond=0
     )
 
-    # If the task cannot fit today, start tomorrow.
-    if scheduled_at + timedelta(minutes=duration_minutes) > study_end:
+    if (
+        scheduled_at + timedelta(minutes=duration_minutes)
+        > study_end
+    ):
         scheduled_at = (
             scheduled_at + timedelta(days=1)
         ).replace(
@@ -53,6 +62,7 @@ def choose_schedule_time(
     # Schedule after the previous task when provided.
     if last_scheduled_at is not None:
 
+        # Normalize the previous task's end time to IST.
         if last_scheduled_at.tzinfo is None:
             last_scheduled_at = last_scheduled_at.replace(
                 tzinfo=IST
@@ -60,16 +70,12 @@ def choose_schedule_time(
         else:
             last_scheduled_at = last_scheduled_at.astimezone(IST)
 
-        next_available = (
-            last_scheduled_at
-            + timedelta(minutes=duration_minutes)
-        )
+        # The workflow passes the PREVIOUS TASK'S END TIME.
+        # Do not add the current task's duration here.
+        if last_scheduled_at > scheduled_at:
+            scheduled_at = last_scheduled_at
 
-        if next_available > scheduled_at:
-            scheduled_at = next_available
-
-        # If the next slot exceeds today's study window,
-        # move to the next day.
+        # Ensure the next task fits within the study window.
         study_end = scheduled_at.replace(
             hour=STUDY_END_HOUR,
             minute=0,

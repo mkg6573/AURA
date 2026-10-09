@@ -7,6 +7,7 @@ from backend.database.task_repository import (
 )
 
 from backend.rl.scheduler import choose_schedule_time
+from backend.rl.scheduling_conflicts import find_available_slot
 
 
 def execute_action(
@@ -16,18 +17,28 @@ def execute_action(
     scheduled_at: datetime | None = None,
     last_scheduled_at: datetime | None = None
 ):
-
-    # --------------------------------
-    # Schedule Task
-    # --------------------------------
+    # ==========================================
+    # 1. Schedule Task
+    # ==========================================
     if action == "schedule_task":
 
+        duration = task.duration_minutes or 60
+
+        if duration <= 0:
+            raise ValueError("Task duration must be greater than zero")
+        
         if scheduled_at is None:
             scheduled_at = choose_schedule_time(
-                duration_minutes=task.duration_minutes or 60,
+                duration_minutes=duration,
                 preferred_hour=18,
                 last_scheduled_at=last_scheduled_at
             )
+
+        scheduled_at = find_available_slot(
+            user_id=user_id,
+            proposed_start=scheduled_at,
+            duration_minutes=duration
+        )
 
         updated_task = schedule_task(
             task_id=task.id,
@@ -47,56 +58,73 @@ def execute_action(
             "scheduled_at": updated_task.scheduled_at
         }
 
-    # --------------------------------
-    # Split Task
-    # --------------------------------
+    # ==========================================
+    # 2. Split Task
+    # ==========================================
     elif action == "split_task":
+
+        task_title = (task.title or "").strip()
+
+        if not task_title:
+            raise ValueError(
+                "Cannot split a task without a title"
+            )
+
+        part1_title = f"{task_title} - Part 1"
+        part2_title = f"{task_title} - Part 2"
+
+        task_description = (
+            task.description or task_title
+        )
 
         subtask1 = create_subtask(
             user_id=user_id,
             parent_task_id=task.id,
-            title=f"{task.title} - Part 1",
-            description=f"First part of: {task.description}"
+            title=part1_title,
+            description=f"First part of: {task_description}"
         )
+
+        if subtask1 is None:
+            raise ValueError(
+                "Failed to create the first subtask"
+            )
 
         subtask2 = create_subtask(
             user_id=user_id,
             parent_task_id=task.id,
-            title=f"{task.title} - Part 2",
-            description=f"Second part of: {task.description}"
+            title=part2_title,
+            description=f"Second part of: {task_description}"
         )
 
-        if subtask1 is None or subtask2 is None:
-            raise ValueError("Parent task not found")
+        if subtask2 is None:
+            raise ValueError(
+                "Failed to create the second subtask"
+            )
 
         return {
             "action": action,
             "message": (
-                f"Task '{task.title}' has been split "
+                f"Task '{task_title}' has been split "
                 "into two subtasks."
             ),
             "subtasks": [
                 {
                     "id": subtask1.id,
-                    "title": subtask1.title
+                    "title": part1_title
                 },
                 {
                     "id": subtask2.id,
-                    "title": subtask2.title
+                    "title": part2_title
                 }
             ]
         }
 
-    # --------------------------------
-    # Increase Duration
-    # --------------------------------
+    # ==========================================
+    # 3. Increase Duration
+    # ==========================================
     elif action == "increase_duration":
 
-        current_duration = task.duration_minutes
-
-        if current_duration is None:
-            current_duration = 60
-
+        current_duration = task.duration_minutes or 60
         new_duration = current_duration + 30
 
         updated_task = update_task_duration(
@@ -117,16 +145,12 @@ def execute_action(
             "new_duration_minutes": updated_task.duration_minutes
         }
 
-    # --------------------------------
-    # Decrease Duration
-    # --------------------------------
+    # ==========================================
+    # 4. Decrease Duration
+    # ==========================================
     elif action == "decrease_duration":
 
-        current_duration = task.duration_minutes
-
-        if current_duration is None:
-            current_duration = 60
-
+        current_duration = task.duration_minutes or 60
         new_duration = max(30, current_duration - 30)
 
         updated_task = update_task_duration(
@@ -147,17 +171,30 @@ def execute_action(
             "new_duration_minutes": updated_task.duration_minutes
         }
 
-    # --------------------------------
-    # Reschedule Task
-    # --------------------------------
+    # ==========================================
+    # 5. Reschedule Task
+    # ==========================================
     elif action == "reschedule_task":
+
+        duration = task.duration_minutes or 60
+
+        if duration <= 0:
+            raise ValueError("Task duration must be greater than zero")
+
 
         if scheduled_at is None:
             scheduled_at = choose_schedule_time(
-                duration_minutes=task.duration_minutes or 60,
+                duration_minutes=duration,
                 preferred_hour=18,
                 last_scheduled_at=last_scheduled_at
             )
+
+        scheduled_at = find_available_slot(
+            user_id=user_id,
+            proposed_start=scheduled_at,
+            duration_minutes=duration,
+            exclude_task_id=task.id
+        )
 
         updated_task = schedule_task(
             task_id=task.id,
@@ -177,11 +214,10 @@ def execute_action(
             "scheduled_at": updated_task.scheduled_at
         }
 
-    # --------------------------------
+    # ==========================================
     # Invalid Action
-    # --------------------------------
+    # ==========================================
     else:
-
         raise ValueError(
             f"Invalid action: {action}"
         )
