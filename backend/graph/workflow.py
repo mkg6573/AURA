@@ -186,10 +186,13 @@ def execution_node(state: AuraState):
 
     executed_tasks = []
 
+    # Tracks the end of the most recently scheduled task.
+    last_scheduled_at = None
+    last_duration_minutes = 60
+
     db = SessionLocal()
 
     try:
-
         for task_data in state["tasks"]:
 
             task = db.query(Task).filter(
@@ -209,31 +212,46 @@ def execution_node(state: AuraState):
                 action
             )
 
-            # These actions need a scheduled time.
-            # We will implement AURA's automatic time selection later.
-            if action in ["schedule_task", "reschedule_task"]:
-
-                executed_tasks.append({
-                    **task_data,
-                    "execution_result": (
-                        f"Action '{action}' selected for "
-                        f"'{task.title}', but scheduled time "
-                        f"is not available yet."
-                    )
-                })
-
-                continue
-
-            # Execute the RL action
             result = execute_action(
                 task=task,
                 action=action,
-                user_id=state["user_id"]
+                user_id=state["user_id"],
+                last_scheduled_at=last_scheduled_at
             )
+
+            scheduled_at = result.get("scheduled_at")
+
+            # If scheduling succeeded, track the task's end time.
+            if scheduled_at is not None:
+
+                duration_minutes = (
+                    task.duration_minutes or 60
+                )
+
+                if scheduled_at.tzinfo is None:
+                    from zoneinfo import ZoneInfo
+
+                    scheduled_at = scheduled_at.replace(
+                        tzinfo=ZoneInfo("Asia/Kolkata")
+                    )
+
+                from datetime import timedelta
+
+                last_scheduled_at = (
+                    scheduled_at
+                    + timedelta(minutes=duration_minutes)
+                )
+
+                last_duration_minutes = duration_minutes
 
             executed_tasks.append({
                 **task_data,
-                "execution_result": result["message"]
+                "execution_result": result["message"],
+                "scheduled_at": (
+                    str(result["scheduled_at"])
+                    if result.get("scheduled_at") is not None
+                    else None
+                )
             })
 
             print(
@@ -241,12 +259,12 @@ def execution_node(state: AuraState):
                 result["message"]
             )
 
-        return {
-            "tasks": executed_tasks
-        }
-
     finally:
         db.close()
+
+    return {
+        "tasks": executed_tasks
+    }
 
 
 graph = StateGraph(AuraState)

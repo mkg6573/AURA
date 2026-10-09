@@ -6,12 +6,15 @@ from backend.database.task_repository import (
     update_task_duration
 )
 
+from backend.rl.scheduler import choose_schedule_time
+
 
 def execute_action(
     task,
     action: str,
     user_id: int,
-    scheduled_at: datetime | None = None
+    scheduled_at: datetime | None = None,
+    last_scheduled_at: datetime | None = None
 ):
 
     # --------------------------------
@@ -20,8 +23,10 @@ def execute_action(
     if action == "schedule_task":
 
         if scheduled_at is None:
-            raise ValueError(
-                "scheduled_at is required for schedule_task"
+            scheduled_at = choose_schedule_time(
+                duration_minutes=task.duration_minutes or 60,
+                preferred_hour=18,
+                last_scheduled_at=last_scheduled_at
             )
 
         updated_task = schedule_task(
@@ -35,7 +40,10 @@ def execute_action(
 
         return {
             "action": action,
-            "message": f"Task '{task.title}' has been scheduled.",
+            "message": (
+                f"Task '{task.title}' scheduled for "
+                f"{updated_task.scheduled_at}"
+            ),
             "scheduled_at": updated_task.scheduled_at
         }
 
@@ -63,7 +71,10 @@ def execute_action(
 
         return {
             "action": action,
-            "message": f"Task '{task.title}' has been split into two subtasks.",
+            "message": (
+                f"Task '{task.title}' has been split "
+                "into two subtasks."
+            ),
             "subtasks": [
                 {
                     "id": subtask1.id,
@@ -99,7 +110,9 @@ def execute_action(
 
         return {
             "action": action,
-            "message": f"Duration for '{task.title}' increased.",
+            "message": (
+                f"Duration for '{task.title}' increased."
+            ),
             "old_duration_minutes": current_duration,
             "new_duration_minutes": updated_task.duration_minutes
         }
@@ -127,7 +140,9 @@ def execute_action(
 
         return {
             "action": action,
-            "message": f"Duration for '{task.title}' decreased.",
+            "message": (
+                f"Duration for '{task.title}' decreased."
+            ),
             "old_duration_minutes": current_duration,
             "new_duration_minutes": updated_task.duration_minutes
         }
@@ -138,8 +153,10 @@ def execute_action(
     elif action == "reschedule_task":
 
         if scheduled_at is None:
-            raise ValueError(
-                "scheduled_at is required for reschedule_task"
+            scheduled_at = choose_schedule_time(
+                duration_minutes=task.duration_minutes or 60,
+                preferred_hour=18,
+                last_scheduled_at=last_scheduled_at
             )
 
         updated_task = schedule_task(
@@ -153,7 +170,10 @@ def execute_action(
 
         return {
             "action": action,
-            "message": f"Task '{task.title}' has been rescheduled.",
+            "message": (
+                f"Task '{task.title}' rescheduled for "
+                f"{updated_task.scheduled_at}"
+            ),
             "scheduled_at": updated_task.scheduled_at
         }
 
