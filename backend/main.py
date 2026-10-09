@@ -80,13 +80,18 @@ def home():
         "status":"success"
     }
 
-@app.post("/tasks",response_model=TaskResponse)
-def create_task(task: TaskCreate):
-
-    saved_tasks = save_tasks([{
-        "title": task.title,
-        "description": task.description
-    }])
+@app.post("/tasks", response_model=TaskResponse)
+def create_task(
+    task: TaskCreate,
+    current_user_id: int = Depends(get_current_user)
+):
+    saved_tasks = save_tasks(
+        [{
+            "title": task.title,
+            "description": task.description
+        }],
+        user_id=current_user_id
+    )
 
     saved_task = saved_tasks[0]
 

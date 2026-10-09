@@ -2,6 +2,7 @@ from backend.rl.decision import make_decision
 from backend.rl.state import build_task_state
 from backend.rl.user_stats import calculate_success_rate
 from backend.database.connection import SessionLocal
+from backend.models.task import Task
 
 
 def choose_task_action(
@@ -24,14 +25,25 @@ def choose_task_action(
         state=state
     )
 
-    # Save RL action to the task
+    # Update only the RL action in the database
     db = SessionLocal()
 
     try:
-        task.rl_action = decision["action"]
+        db_task = db.query(Task).filter(
+            Task.id == task.id,
+            Task.user_id == user_id
+        ).first()
 
-        db.merge(task)
+        if db_task is None:
+            raise ValueError("Task not found for this user")
+
+        db_task.rl_action = decision["action"]
+
         db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
 
     finally:
         db.close()
