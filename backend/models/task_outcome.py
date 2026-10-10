@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, Float
+from sqlalchemy import Column, Integer, String, Text, DateTime, Float,UniqueConstraint
 from sqlalchemy.sql import func
 
 from backend.database.connection import Base
@@ -6,6 +6,14 @@ from backend.database.connection import Base
 
 class TaskOutcome(Base):
     __tablename__ = "task_outcomes"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "task_id",
+            name="uq_task_outcomes_user_task",
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
 
