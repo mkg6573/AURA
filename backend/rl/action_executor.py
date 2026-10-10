@@ -105,7 +105,8 @@ def execute_action(
                 "Failed to create the second subtask"
             )
 
-        return {
+        # Build the result using the created subtask objects.
+        result = {
             "action": action,
             "message": (
                 f"Task '{task_title}' has been split "
@@ -122,6 +123,40 @@ def execute_action(
                 }
             ]
         }
+
+        # Diagnostic output to investigate title mismatch.
+        print("\n===== ACTION EXECUTOR DEBUG =====")
+        print("Expected Part 1:", repr(part1_title))
+        print("Actual Subtask 1:", repr(subtask1.title))
+        print(
+            "Returned Part 1:",
+            repr(result["subtasks"][0]["title"])
+        )
+        print("Expected Part 2:", repr(part2_title))
+        print("Actual Subtask 2:", repr(subtask2.title))
+        print(
+            "Returned Part 2:",
+            repr(result["subtasks"][1]["title"])
+        )
+        print("Complete result:", repr(result))
+
+        # Validate the first title before returning.
+        if result["subtasks"][0]["title"] != part1_title:
+            raise ValueError(
+                f"First subtask title mismatch: "
+                f"expected {part1_title!r}, "
+                f"got {result['subtasks'][0]['title']!r}"
+            )
+
+        # Validate the second title before returning.
+        if result["subtasks"][1]["title"] != part2_title:
+            raise ValueError(
+                f"Second subtask title mismatch: "
+                f"expected {part2_title!r}, "
+                f"got {result['subtasks'][1]['title']!r}"
+            )
+
+        return result
 
     # ==========================================
     # 3. Increase Duration
