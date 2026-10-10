@@ -25,8 +25,10 @@ def execute_action(
         duration = task.duration_minutes or 60
 
         if duration <= 0:
-            raise ValueError("Task duration must be greater than zero")
-        
+            raise ValueError(
+                "Task duration must be greater than zero"
+            )
+
         if scheduled_at is None:
             scheduled_at = choose_schedule_time(
                 duration_minutes=duration,
@@ -73,11 +75,11 @@ def execute_action(
         part1_title = f"{task_title} - Part 1"
         part2_title = f"{task_title} - Part 2"
 
-
         task_description = (
             task.description or task_title
         )
 
+        # Create the first subtask.
         subtask1 = create_subtask(
             user_id=user_id,
             parent_task_id=task.id,
@@ -90,6 +92,7 @@ def execute_action(
                 "Failed to create the first subtask"
             )
 
+        # Create the second subtask.
         subtask2 = create_subtask(
             user_id=user_id,
             parent_task_id=task.id,
@@ -111,11 +114,11 @@ def execute_action(
             "subtasks": [
                 {
                     "id": subtask1.id,
-                    "title": part1_title
+                    "title": subtask1.title
                 },
                 {
                     "id": subtask2.id,
-                    "title": part2_title
+                    "title": subtask2.title
                 }
             ]
         }
@@ -180,8 +183,9 @@ def execute_action(
         duration = task.duration_minutes or 60
 
         if duration <= 0:
-            raise ValueError("Task duration must be greater than zero")
-
+            raise ValueError(
+                "Task duration must be greater than zero"
+            )
 
         if scheduled_at is None:
             scheduled_at = choose_schedule_time(
