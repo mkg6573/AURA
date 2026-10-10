@@ -6,10 +6,14 @@ def record_experience(
     task_id: int,
     state: dict,
     action: str,
-    reward: float
+    reward: float,
+    db=None
 ):
     """
     Store one RL experience in the database.
+
+    If a database session is provided, the caller
+    manages the transaction.
     """
 
     experience = create_experience(
@@ -17,7 +21,8 @@ def record_experience(
         task_id=task_id,
         state=state,
         action=action,
-        reward=reward
+        reward=reward,
+        db=db
     )
 
     return experience

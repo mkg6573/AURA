@@ -52,7 +52,7 @@ def get_state_key(state: dict):
     else:
         success_level = "high"
 
-    available_time = state.get("available_time", "")
+    available_time = state.get("available_time") or ""
     available_hours = 0
 
     if "hour" in available_time.lower():

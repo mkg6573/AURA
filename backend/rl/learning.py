@@ -6,14 +6,20 @@ def learn_from_outcome(
     task_id: int,
     state: dict,
     action: str,
-    reward: float
+    reward: float,
+    db=None
 ):
+    """
+    Learn from a task outcome by recording an RL experience.
+    """
+
     experience = record_experience(
         user_id=user_id,
         task_id=task_id,
         state=state,
         action=action,
-        reward=reward
+        reward=reward,
+        db=db
     )
 
     return experience

@@ -57,10 +57,19 @@ def get_tasks(user_id: int):
         db.close()
 
 
-def update_task_status(task_id:int,status:str,user_id:int):
-    db = SessionLocal()
+def update_task_status(
+    task_id: int,
+    status: str,
+    user_id: int,
+    db=None
+):
+    close_db = db is None
+
+    if close_db:
+        db = SessionLocal()
+
     try:
-        task= db.query(Task).filter(
+        task = db.query(Task).filter(
             Task.id == task_id,
             Task.user_id == user_id
         ).first()
@@ -71,21 +80,27 @@ def update_task_status(task_id:int,status:str,user_id:int):
         task.status = status
 
         if status == "completed":
-            task.completed_at = datetime.now(ZoneInfo("Asia/Kolkata")).replace(tzinfo=None)
+            task.completed_at = datetime.now(
+                ZoneInfo("Asia/Kolkata")
+            ).replace(tzinfo=None)
         else:
             task.completed_at = None
-        
-        db.commit()
-        db.refresh(task)
+
+        # Only commit when this function owns the session.
+        if close_db:
+            db.commit()
+            db.refresh(task)
 
         return task
 
     except Exception:
-        db.rollback()
+        if close_db:
+            db.rollback()
         raise
 
     finally:
-        db.close()
+        if close_db:
+            db.close()
 
 
 def delete_task(

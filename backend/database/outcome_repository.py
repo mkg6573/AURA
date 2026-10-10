@@ -9,12 +9,16 @@ def create_outcome(
     result: str,
     feedback: str | None = None,
     reward: float | None = None,
-    completed_at=None
+    completed_at=None,
+    db=None
 ):
-    db = SessionLocal()
+    close_db = db is None
+
+    if close_db:
+        db = SessionLocal()
 
     try:
-        # Check that the task belongs to this user
+        # 1. Check that the task belongs to this user.
         task = db.query(Task).filter(
             Task.id == task_id,
             Task.user_id == user_id
@@ -23,6 +27,18 @@ def create_outcome(
         if task is None:
             return None
 
+        # 2. Prevent duplicate outcomes.
+        existing_outcome = db.query(TaskOutcome).filter(
+            TaskOutcome.user_id == user_id,
+            TaskOutcome.task_id == task_id
+        ).first()
+
+        if existing_outcome is not None:
+            raise ValueError(
+                "An outcome has already been recorded for this task."
+            )
+
+        # 3. Create the outcome.
         outcome = TaskOutcome(
             user_id=user_id,
             task_id=task_id,
@@ -33,17 +49,22 @@ def create_outcome(
         )
 
         db.add(outcome)
-        db.commit()
-        db.refresh(outcome)
+
+        # Commit only when this function owns the session.
+        if close_db:
+            db.commit()
+            db.refresh(outcome)
 
         return outcome
 
     except Exception:
-        db.rollback()
+        if close_db:
+            db.rollback()
         raise
 
     finally:
-        db.close()
+        if close_db:
+            db.close()
 
 
 def get_outcomes(user_id:int):

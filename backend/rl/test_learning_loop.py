@@ -2,8 +2,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from backend.rl.decision import make_decision
-from backend.rl.rewards import calculate_action_rewards
-from backend.rl.state import get_state_key
 
 
 def test_learning_loop():
@@ -32,7 +30,8 @@ def test_learning_loop():
         task_id,
         state,
         action,
-        reward
+        reward,
+        db=None
     ):
         experience = SimpleNamespace(
             id=1,

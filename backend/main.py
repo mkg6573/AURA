@@ -18,6 +18,7 @@ from backend.models.task import Task
 from backend.rl.user_stats import calculate_success_rate
 from backend.database.outcome_repository import should_reflect
 from backend.agents.reflection_service import generate_and_save_reflection
+from backend.models.task_outcome import TaskOutcome
 
 
 app = FastAPI(
@@ -252,124 +253,164 @@ def record_task_outcome(
     request: OutcomeRequest,
     current_user_id: int = Depends(get_current_user)
 ):
-    # --------------------------------
-    # 1. Get the real task
-    # --------------------------------
     db = SessionLocal()
 
     try:
+        # 1. Get the task belonging to this user.
         task = db.query(Task).filter(
             Task.id == task_id,
             Task.user_id == current_user_id
         ).first()
+
+        if task is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Task not found"
+            )
+
+        # 2. Check that an RL action exists.
+        action = task.rl_action
+
+        if action is None:
+            raise HTTPException(
+                status_code=400,
+                detail="No RL action found for this task"
+            )
+
+        # 3. Prevent duplicate outcomes.
+        existing_outcome = db.query(TaskOutcome).filter(
+            TaskOutcome.user_id == current_user_id,
+            TaskOutcome.task_id == task_id
+        ).first()
+
+        if existing_outcome is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="An outcome has already been recorded for this task."
+            )
+
+        # 4. Calculate success rate before recording the outcome.
+        success_rate = calculate_success_rate(current_user_id)
+
+        # 5. Build the RL state.
+        state = {
+            "task_id": task.id,
+            "task_title": task.title,
+            "priority": task.priority,
+            "status": task.status,
+            "deadline": task.deadline,
+            "available_time": task.available_time,
+            "success_rate": success_rate,
+            "difficulty": task.difficulty
+        }
+
+        # 6. Calculate the reward.
+        reward = calculate_reward(request.result)
+
+        # 7. Create the outcome using the shared session.
+        outcome = create_outcome(
+            user_id=current_user_id,
+            task_id=task_id,
+            result=request.result,
+            feedback=request.feedback,
+            reward=reward,
+            completed_at=datetime.now()
+            if request.result == "completed"
+            else None,
+            db=db
+        )
+
+        if outcome is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Task not found"
+            )
+
+        # 8. Update task status using the same session.
+        if request.result == "completed":
+            updated_task = update_task_status(
+                task_id=task_id,
+                status="completed",
+                user_id=current_user_id,
+                db=db
+            )
+
+        elif request.result == "failed":
+            updated_task = update_task_status(
+                task_id=task_id,
+                status="cancelled",
+                user_id=current_user_id,
+                db=db
+            )
+
+        else:
+            # A skipped task remains unchanged.
+            updated_task = task
+
+        if updated_task is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Task not found"
+            )
+
+        # 9. Record the RL experience using the same session.
+        experience = learn_from_outcome(
+            user_id=current_user_id,
+            task_id=task_id,
+            state=state,
+            action=action,
+            reward=reward,
+            db=db
+        )
+
+        # 10. Commit all three operations together.
+        db.commit()
+
+        # Refresh objects to retrieve database-generated fields.
+        db.refresh(outcome)
+        db.refresh(experience)
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=str(e)
+        )
+
+    except Exception:
+        db.rollback()
+        raise
+
     finally:
         db.close()
 
-    if task is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Task not found"
-        )
-
-    # --------------------------------
-    # 2. Get the RL action
-    # --------------------------------
-    action = task.rl_action
-
-    if action is None:
-        raise HTTPException(
-            status_code=400,
-            detail="No RL action found for this task"
-        )
-
-    # --------------------------------
-    # 3. Get success rate BEFORE outcome
-    # --------------------------------
-    success_rate = calculate_success_rate(current_user_id)
-
-    # --------------------------------
-    # 4. Build RL state
-    # --------------------------------
-    state = {
-        "task_id": task.id,
-        "task_title": task.title,
-        "priority": task.priority,
-        "status": task.status,
-        "deadline": task.deadline,
-        "available_time": task.available_time,
-        "success_rate": success_rate,
-        "difficulty": task.difficulty
-    }
-
-    # --------------------------------
-    # 5. Calculate reward
-    # --------------------------------
-    reward = calculate_reward(request.result)
-
-    # --------------------------------
-    # 6. Save task outcome
-    # --------------------------------
-    outcome = create_outcome(
-        user_id=current_user_id,
-        task_id=task_id,
-        result=request.result,
-        feedback=request.feedback,
-        reward=reward,
-        completed_at=datetime.now()
-        if request.result == "completed"
-        else None
-    )
-
-    if outcome is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Task not found"
-        )
-
-    # --------------------------------
-    # 7. Update task status
-    # --------------------------------
-    if request.result == "completed":
-        update_task_status(
-            task_id=task_id,
-            status="completed",
-            user_id=current_user_id
-        )
-
-    elif request.result == "failed":
-        update_task_status(
-            task_id=task_id,
-            status="cancelled",
-            user_id=current_user_id
-        )
-
-    # --------------------------------
-    # 8. Learn from outcome
-    # --------------------------------
-    experience = learn_from_outcome(
-        user_id=current_user_id,
-        task_id=task_id,
-        state=state,
-        action=action,
-        reward=reward
-    )
-
-    # --------------------------------
-    # 9. Generate reflection if needed
-    # --------------------------------
+    # 11. Generate reflection after the transaction succeeds.
+    # A reflection failure must not turn a successful outcome
+    # transaction into a failed API response.
     reflection = None
 
-    if should_reflect(
-        user_id=current_user_id,
-        interval=5
-    ):
-        reflection = generate_and_save_reflection(
-            user_id=current_user_id
+    try:
+        if should_reflect(
+            user_id=current_user_id,
+            interval=5
+        ):
+            reflection = generate_and_save_reflection(
+                user_id=current_user_id
+            )
+
+    except Exception:
+        import logging
+
+        logging.exception(
+            "Reflection generation failed for user_id=%s",
+            current_user_id
         )
 
-    # --------------------------------
-    # 10. Return response
-    # --------------------------------
+    # 12. Return the outcome and RL learning information.
     return {
         "id": outcome.id,
         "task_id": outcome.task_id,

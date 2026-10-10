@@ -28,12 +28,14 @@ def test_record_experience():
             reward=5.0
         )
 
+    # Verify the experience was created with the correct data.
     mock_create.assert_called_once_with(
         user_id=1,
         task_id=101,
         state=state,
         action="schedule_task",
-        reward=5.0
+        reward=5.0,
+        db=None
     )
 
     assert result is mock_experience
