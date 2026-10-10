@@ -86,17 +86,34 @@ def get_reflection_outcomes(user_id: int, limit: int = 10):
     db = SessionLocal()
 
     try:
-        outcomes = db.query(
-            TaskOutcome,
-            Task.title
-        ).join(
-            Task,
-            Task.id == TaskOutcome.task_id
-        ).filter(
-            TaskOutcome.user_id == user_id
-        ).order_by(
-            TaskOutcome.created_at.desc()
-        ).limit(limit).all()
+        from backend.models.reflection import ReflectionRecord
+
+        # Find the user's latest reflection
+        latest_reflection = (
+            db.query(ReflectionRecord)
+            .filter(ReflectionRecord.user_id == user_id)
+            .order_by(ReflectionRecord.created_at.desc())
+            .first()
+        )
+
+        # Retrieve outcomes for this user
+        query = (
+            db.query(TaskOutcome, Task.title)
+            .join(Task, Task.id == TaskOutcome.task_id)
+            .filter(TaskOutcome.user_id == user_id)
+        )
+
+        # Exclude outcomes already covered by the latest reflection
+        if latest_reflection is not None:
+            query = query.filter(
+                TaskOutcome.created_at > latest_reflection.created_at
+            )
+
+        outcomes = (
+            query.order_by(TaskOutcome.created_at.desc())
+            .limit(limit)
+            .all()
+        )
 
         reflection_outcomes = []
 
