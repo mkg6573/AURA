@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from datetime import datetime
 from typing import Literal
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy.exc import IntegrityError
 
 from backend.database.task_repository import (save_tasks,get_tasks,update_task_status,delete_task)
 from backend.graph.workflow import aura
@@ -256,7 +257,7 @@ def record_task_outcome(
     db = SessionLocal()
 
     try:
-        # 1. Get the task belonging to this user.
+        # 1. Get the task belonging to the authenticated user.
         task = db.query(Task).filter(
             Task.id == task_id,
             Task.user_id == current_user_id
@@ -268,7 +269,7 @@ def record_task_outcome(
                 detail="Task not found"
             )
 
-        # 2. Check that an RL action exists.
+        # 2. Check that an RL action exists for this task.
         action = task.rl_action
 
         if action is None:
@@ -277,7 +278,7 @@ def record_task_outcome(
                 detail="No RL action found for this task"
             )
 
-        # 3. Prevent duplicate outcomes.
+        # 3. Check whether an outcome already exists.
         existing_outcome = db.query(TaskOutcome).filter(
             TaskOutcome.user_id == current_user_id,
             TaskOutcome.task_id == task_id
@@ -289,10 +290,10 @@ def record_task_outcome(
                 detail="An outcome has already been recorded for this task."
             )
 
-        # 4. Calculate success rate before recording the outcome.
+        # 4. Calculate the user's success rate before this outcome.
         success_rate = calculate_success_rate(current_user_id)
 
-        # 5. Build the RL state.
+        # 5. Build the state used by the RL learning system.
         state = {
             "task_id": task.id,
             "task_title": task.title,
@@ -304,19 +305,21 @@ def record_task_outcome(
             "difficulty": task.difficulty
         }
 
-        # 6. Calculate the reward.
+        # 6. Calculate the reward for the submitted outcome.
         reward = calculate_reward(request.result)
 
-        # 7. Create the outcome using the shared session.
+        # 7. Create the outcome using the shared database session.
         outcome = create_outcome(
             user_id=current_user_id,
             task_id=task_id,
             result=request.result,
             feedback=request.feedback,
             reward=reward,
-            completed_at=datetime.now()
-            if request.result == "completed"
-            else None,
+            completed_at=(
+                datetime.now()
+                if request.result == "completed"
+                else None
+            ),
             db=db
         )
 
@@ -326,8 +329,9 @@ def record_task_outcome(
                 detail="Task not found"
             )
 
-        # 8. Update task status using the same session.
+        # 8. Update the task status using the same session.
         if request.result == "completed":
+
             updated_task = update_task_status(
                 task_id=task_id,
                 status="completed",
@@ -336,6 +340,7 @@ def record_task_outcome(
             )
 
         elif request.result == "failed":
+
             updated_task = update_task_status(
                 task_id=task_id,
                 status="cancelled",
@@ -363,7 +368,7 @@ def record_task_outcome(
             db=db
         )
 
-        # 10. Commit all three operations together.
+        # 10. Commit the outcome, task update, and experience together.
         db.commit()
 
         # Refresh objects to retrieve database-generated fields.
@@ -371,26 +376,51 @@ def record_task_outcome(
         db.refresh(experience)
 
     except HTTPException:
+        # Roll back changes for HTTP errors.
         db.rollback()
         raise
 
     except ValueError as e:
+        # Handle application-level validation errors.
         db.rollback()
+
         raise HTTPException(
             status_code=409,
             detail=str(e)
+        ) from e
+
+    except IntegrityError as e:
+        # Roll back if a database constraint is violated.
+        db.rollback()
+
+        # Identify the constraint that caused the error.
+        constraint_name = getattr(
+            getattr(e.orig, "diag", None),
+            "constraint_name",
+            None
         )
 
+        # Convert the unique-constraint violation into HTTP 409.
+        if constraint_name == "uq_task_outcomes_user_task":
+            raise HTTPException(
+                status_code=409,
+                detail="An outcome has already been recorded for this task."
+            ) from e
+
+        # Preserve unrelated database errors.
+        raise
+
     except Exception:
+        # Roll back all uncommitted changes for unexpected errors.
         db.rollback()
         raise
 
     finally:
+        # Always close the database session.
         db.close()
 
     # 11. Generate reflection after the transaction succeeds.
-    # A reflection failure must not turn a successful outcome
-    # transaction into a failed API response.
+    # Reflection failure must not undo a successful outcome transaction.
     reflection = None
 
     try:
