@@ -218,23 +218,47 @@ def test_split_task_action():
             user_id=3
         )
 
+    # Display individual subtask titles.
+    print("\n===== SPLIT TASK DEBUG =====")
+
     print("Part 1 title:", repr(result["subtasks"][0]["title"]))
     print("Part 2 title:", repr(result["subtasks"][1]["title"]))
-    
-    print("\n===== SPLIT TASK RESULT =====")
-    print(result)
-    
+
+    # Display the complete result for debugging.
+    print("\nComplete result:")
+    print(repr(result))
+
     # Verify both returned titles.
     assert result["subtasks"][0]["title"] == (
         "Prepare difficult Python topic - Part 1"
-    )
+    ), "First subtask title is incorrect!"
 
     assert result["subtasks"][1]["title"] == (
         "Prepare difficult Python topic - Part 2"
+    ), "Second subtask title is incorrect!"
+
+    # Verify create_subtask was called exactly twice.
+    assert mock_create_subtask.call_count == 2, (
+        "create_subtask should be called exactly twice!"
     )
 
-    assert mock_create_subtask.call_count == 2
+    # Verify the arguments used to create the first subtask.
+    mock_create_subtask.assert_any_call(
+        user_id=3,
+        parent_task_id=105,
+        title="Prepare difficult Python topic - Part 1",
+        description="First part of: Study advanced Python concepts"
+    )
 
+    # Verify the arguments used to create the second subtask.
+    mock_create_subtask.assert_any_call(
+        user_id=3,
+        parent_task_id=105,
+        title="Prepare difficult Python topic - Part 2",
+        description="Second part of: Study advanced Python concepts"
+    )
+
+    print("\nSplit-task title verification passed!")
     print("Split-task action test passed!")
 
 def test_invalid_action():
