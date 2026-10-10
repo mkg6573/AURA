@@ -9,8 +9,6 @@ IST = ZoneInfo("Asia/Kolkata")
 
 
 def test_schedule_task_action():
-
-    # Create a mock task without querying Neon.
     task = MagicMock()
     task.id = 101
     task.title = "Study Machine Learning"
@@ -20,7 +18,6 @@ def test_schedule_task_action():
         2027, 1, 15, 18, 0, tzinfo=IST
     )
 
-    # Simulate the task returned after saving.
     updated_task = MagicMock()
     updated_task.id = 101
     updated_task.title = "Study Machine Learning"
@@ -40,7 +37,6 @@ def test_schedule_task_action():
             return_value=updated_task
         ) as mock_save_task
     ):
-
         result = execute_action(
             task=task,
             action="schedule_task",
@@ -64,11 +60,7 @@ def test_schedule_task_action():
     print("\nSchedule-task action test passed!")
 
 
-
-
-
 def test_reschedule_task_action():
-
     task = MagicMock()
     task.id = 102
     task.title = "Revise Deep Learning"
@@ -97,7 +89,6 @@ def test_reschedule_task_action():
             return_value=updated_task
         ) as mock_save_task
     ):
-
         result = execute_action(
             task=task,
             action="reschedule_task",
@@ -126,7 +117,6 @@ def test_reschedule_task_action():
 
 
 def test_increase_duration_action():
-
     task = MagicMock()
     task.id = 103
     task.title = "Practice Python"
@@ -140,7 +130,6 @@ def test_increase_duration_action():
         "backend.rl.action_executor.update_task_duration",
         return_value=updated_task
     ) as mock_update:
-
         result = execute_action(
             task=task,
             action="increase_duration",
@@ -160,7 +149,6 @@ def test_increase_duration_action():
 
 
 def test_decrease_duration_action():
-
     task = MagicMock()
     task.id = 104
     task.title = "Revise Python"
@@ -174,7 +162,6 @@ def test_decrease_duration_action():
         "backend.rl.action_executor.update_task_duration",
         return_value=updated_task
     ) as mock_update:
-
         result = execute_action(
             task=task,
             action="decrease_duration",
@@ -192,8 +179,8 @@ def test_decrease_duration_action():
 
     print("\nDecrease-duration test passed!")
 
-def test_split_task_action():
 
+def test_split_task_action():
     task = MagicMock()
     task.id = 105
     task.title = "Prepare difficult Python topic"
@@ -207,46 +194,57 @@ def test_split_task_action():
     subtask2.id = 202
     subtask2.title = "Prepare difficult Python topic - Part 2"
 
+    expected_title1 = "Prepare difficult Python topic - Part 1"
+    expected_title2 = "Prepare difficult Python topic - Part 2"
+
     with patch(
         "backend.rl.action_executor.create_subtask",
         side_effect=[subtask1, subtask2]
     ) as mock_create_subtask:
-
         result = execute_action(
             task=task,
             action="split_task",
             user_id=3
         )
 
-    # Display individual subtask titles.
+    # Capture values immediately after execute_action returns.
+    first_title = result["subtasks"][0]["title"]
+    second_title = result["subtasks"][1]["title"]
+    result_snapshot = repr(result)
+
     print("\n===== SPLIT TASK DEBUG =====")
+    print("Result type:", type(result))
+    print("Result ID:", id(result))
+    print("Subtasks type:", type(result["subtasks"]))
+    print("Subtasks ID:", id(result["subtasks"]))
+    print("Part 1 title:", repr(first_title))
+    print("Part 2 title:", repr(second_title))
+    print("Complete result snapshot:", result_snapshot)
+    print("Complete result now:", repr(result))
 
-    print("Part 1 title:", repr(result["subtasks"][0]["title"]))
-    print("Part 2 title:", repr(result["subtasks"][1]["title"]))
+    # Verify the returned titles.
+    assert first_title == expected_title1, (
+        f"First subtask title is incorrect: {first_title!r}"
+    )
 
-    # Display the complete result for debugging.
-    print("\nComplete result:")
-    print(repr(result))
+    assert second_title == expected_title2, (
+        f"Second subtask title is incorrect: {second_title!r}"
+    )
 
-    # Verify both returned titles.
-    assert result["subtasks"][0]["title"] == (
-        "Prepare difficult Python topic - Part 1"
-    ), "First subtask title is incorrect!"
-
-    assert result["subtasks"][1]["title"] == (
-        "Prepare difficult Python topic - Part 2"
-    ), "Second subtask title is incorrect!"
+    # Verify the result has the expected structure.
+    assert result["action"] == "split_task"
+    assert len(result["subtasks"]) == 2
+    assert result["subtasks"][0]["id"] == 201
+    assert result["subtasks"][1]["id"] == 202
 
     # Verify create_subtask was called exactly twice.
-    assert mock_create_subtask.call_count == 2, (
-        "create_subtask should be called exactly twice!"
-    )
+    assert mock_create_subtask.call_count == 2
 
     # Verify the arguments used to create the first subtask.
     mock_create_subtask.assert_any_call(
         user_id=3,
         parent_task_id=105,
-        title="Prepare difficult Python topic - Part 1",
+        title=expected_title1,
         description="First part of: Study advanced Python concepts"
     )
 
@@ -254,12 +252,13 @@ def test_split_task_action():
     mock_create_subtask.assert_any_call(
         user_id=3,
         parent_task_id=105,
-        title="Prepare difficult Python topic - Part 2",
+        title=expected_title2,
         description="Second part of: Study advanced Python concepts"
     )
 
-    print("\nSplit-task title verification passed!")
+    print("Split-task title verification passed!")
     print("Split-task action test passed!")
+
 
 def test_invalid_action():
     task = MagicMock()
@@ -282,8 +281,6 @@ def test_invalid_action():
 
 
 def test_missing_task():
-    from unittest.mock import patch
-
     task = MagicMock()
     task.id = 999
     task.title = "Non-existent task"
@@ -309,8 +306,6 @@ def test_missing_task():
 
 
 def test_failed_subtask_creation():
-    from unittest.mock import patch
-
     task = MagicMock()
     task.id = 10
     task.title = "Learn Python"
@@ -336,8 +331,6 @@ def test_failed_subtask_creation():
 
 
 def test_duration_update_failure():
-    from unittest.mock import patch
-
     task = MagicMock()
     task.id = 10
     task.title = "Study Machine Learning"
@@ -361,9 +354,8 @@ def test_duration_update_failure():
                 "Expected ValueError when duration update fails"
             )
 
-def test_second_subtask_creation_failure():
-    from unittest.mock import MagicMock, patch
 
+def test_second_subtask_creation_failure():
     task = MagicMock()
     task.id = 10
     task.title = "Learn Python"
@@ -371,6 +363,7 @@ def test_second_subtask_creation_failure():
 
     first_subtask = MagicMock()
     first_subtask.id = 101
+    first_subtask.title = "Learn Python - Part 1"
 
     with patch(
         "backend.rl.action_executor.create_subtask",
@@ -390,8 +383,7 @@ def test_second_subtask_creation_failure():
                 "Expected ValueError when the second subtask fails"
             )
 
-        
-        
+
 if __name__ == "__main__":
     test_schedule_task_action()
     test_reschedule_task_action()
