@@ -331,7 +331,6 @@ def record_task_outcome(
 
         # 8. Update the task status using the same session.
         if request.result == "completed":
-
             updated_task = update_task_status(
                 task_id=task_id,
                 status="completed",
@@ -340,7 +339,6 @@ def record_task_outcome(
             )
 
         elif request.result == "failed":
-
             updated_task = update_task_status(
                 task_id=task_id,
                 status="cancelled",
@@ -390,24 +388,40 @@ def record_task_outcome(
         ) from e
 
     except IntegrityError as e:
-        # Roll back if a database constraint is violated.
+        # Roll back the transaction after an integrity error.
         db.rollback()
 
-        # Identify the constraint that caused the error.
+        # PostgreSQL exposes the constraint name through diag.
         constraint_name = getattr(
             getattr(e.orig, "diag", None),
             "constraint_name",
             None
         )
 
-        # Convert the unique-constraint violation into HTTP 409.
-        if constraint_name == "uq_task_outcomes_user_task":
+        # SQLite and some other drivers expose the error differently.
+        error_message = str(e.orig).lower()
+
+        is_duplicate_outcome = (
+            constraint_name == "uq_task_outcomes_user_task"
+            or (
+                "unique constraint failed" in error_message
+                and "task_outcomes.user_id" in error_message
+                and "task_outcomes.task_id" in error_message
+            )
+            or (
+                "duplicate key value violates unique constraint"
+                in error_message
+                and "uq_task_outcomes_user_task" in error_message
+            )
+        )
+
+        if is_duplicate_outcome:
             raise HTTPException(
                 status_code=409,
                 detail="An outcome has already been recorded for this task."
             ) from e
 
-        # Preserve unrelated database errors.
+        # Do not misclassify unrelated database errors.
         raise
 
     except Exception:
