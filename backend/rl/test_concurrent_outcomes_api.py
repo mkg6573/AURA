@@ -1,3 +1,5 @@
+import os
+import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
@@ -5,7 +7,6 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import backend.main as main
 
@@ -22,11 +23,21 @@ def test_concurrent_outcome_requests():
 
     print("\n===== CONCURRENT OUTCOME API TEST =====")
 
-    # 1. Create an isolated in-memory SQLite database.
+    # 1. Create a temporary SQLite database file.
+    # Both requests use this database, but sessions can use
+    # separate connections. Production Neon is not used.
+    fd, database_path = tempfile.mkstemp(
+        suffix=".db",
+        prefix="aura_concurrent_test_",
+    )
+    os.close(fd)
+
     test_engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+        f"sqlite:///{database_path}",
+        connect_args={
+            "check_same_thread": False,
+            "timeout": 10,
+        },
     )
 
     TestSessionLocal = sessionmaker(
@@ -36,26 +47,26 @@ def test_concurrent_outcome_requests():
     )
 
     try:
-        # 2. Create the tables required for this test.
+        # 2. Create the required tables.
         Task.__table__.create(test_engine)
         TaskOutcome.__table__.create(test_engine)
         Experience.__table__.create(test_engine)
 
         # 3. Insert one task with an RL action.
         with TestSessionLocal() as db:
-            db.add(
-                Task(
-                    id=task_id,
-                    user_id=user_id,
-                    title="Concurrent outcome test",
-                    description="Test simultaneous submissions",
-                    status="pending",
-                    priority="medium",
-                    difficulty="medium",
-                    available_time="2 hours",
-                    rl_action="schedule_task",
-                )
+            task = Task(
+                id=task_id,
+                user_id=user_id,
+                title="Concurrent outcome test",
+                description="Test simultaneous submissions",
+                status="pending",
+                priority="medium",
+                difficulty="medium",
+                available_time="2 hours",
+                rl_action="schedule_task",
             )
+
+            db.add(task)
             db.commit()
 
         # 4. Override authentication for this test.
@@ -63,17 +74,12 @@ def test_concurrent_outcome_requests():
             main.get_current_user
         ] = lambda: user_id
 
-        # Synchronize requests immediately before the endpoint runs.
+        # Synchronize requests before sending them.
         barrier = threading.Barrier(request_count)
 
-        original_query = None
-
-        # Use a fresh HTTP client in each worker thread.
         def send_request():
-
+            # Each worker creates its own HTTP client.
             with TestClient(main.app) as client:
-
-                # Ensure both requests are ready before either proceeds.
                 barrier.wait(timeout=10)
 
                 return client.post(
@@ -85,6 +91,7 @@ def test_concurrent_outcome_requests():
                 )
 
         try:
+            # 5. Redirect endpoint database access to SQLite.
             with (
                 patch(
                     "backend.main.SessionLocal",
@@ -100,8 +107,11 @@ def test_concurrent_outcome_requests():
                 ),
             ):
 
-                # 5. Submit two requests concurrently.
-                with ThreadPoolExecutor(max_workers=request_count) as pool:
+                # Submit both requests concurrently.
+                with ThreadPoolExecutor(
+                    max_workers=request_count
+                ) as pool:
+
                     futures = [
                         pool.submit(send_request)
                         for _ in range(request_count)
@@ -112,6 +122,7 @@ def test_concurrent_outcome_requests():
                         for future in futures
                     ]
 
+            # 6. Display the HTTP responses.
             statuses = sorted(
                 response.status_code
                 for response in responses
@@ -126,13 +137,14 @@ def test_concurrent_outcome_requests():
                     response.text,
                 )
 
-            # 6. Exactly one request should succeed.
-            # The other should detect the duplicate outcome.
+            # Exactly one request should succeed.
+            # The duplicate should return HTTP 409.
             assert statuses == [200, 409], (
-                f"Expected one HTTP 200 and one HTTP 409; got {statuses}"
+                f"Expected one HTTP 200 and one HTTP 409; "
+                f"received {statuses}"
             )
 
-            # 7. Verify persisted database records.
+            # 7. Verify the final database state.
             with TestSessionLocal() as db:
 
                 saved_task = db.query(Task).filter(
@@ -163,13 +175,23 @@ def test_concurrent_outcome_requests():
             print("\nConcurrent outcome API test passed!")
 
         finally:
+            # Restore authentication configuration.
             main.app.dependency_overrides.pop(
                 main.get_current_user,
                 None,
             )
 
     finally:
+        # Close the engine and remove the temporary database.
         test_engine.dispose()
+
+        try:
+            os.remove(database_path)
+        except OSError:
+            print(
+                "Warning: Could not remove temporary database:",
+                database_path,
+            )
 
 
 if __name__ == "__main__":
