@@ -33,7 +33,8 @@ def test_negative_reward_learning():
         task_id,
         state,
         action,
-        reward
+        reward,
+        db=None,
     ):
         experience = SimpleNamespace(
             id=len(experiences) + 1,
