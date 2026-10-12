@@ -15,6 +15,7 @@ def build_task_state(
         "difficulty": difficulty
     }
 
+
 def state_to_features(state: dict):
     difficulty_map = {
         "easy": 0.0,
@@ -22,9 +23,10 @@ def state_to_features(state: dict):
         "hard": 1.0
     }
 
-    difficulty = state.get("difficulty", "medium").lower()
+    difficulty = (state.get("difficulty") or "medium").lower()
 
-    available_time = state.get("available_time", "")
+    # Handle missing, empty, or None values.
+    available_time = state.get("available_time") or ""
     available_hours = 0.0
 
     if "hour" in available_time.lower():
@@ -35,15 +37,15 @@ def state_to_features(state: dict):
 
     return [
         difficulty_map.get(difficulty, 0.5),
-        state.get("success_rate", 0.0),
+        state.get("success_rate", 0.0) or 0.0,
         available_hours
     ]
 
 
 def get_state_key(state: dict):
-    difficulty = state.get("difficulty", "medium").lower()
+    difficulty = (state.get("difficulty") or "medium").lower()
 
-    success_rate = state.get("success_rate", 0.0)
+    success_rate = state.get("success_rate", 0.0) or 0.0
 
     if success_rate < 0.4:
         success_level = "low"
@@ -52,14 +54,15 @@ def get_state_key(state: dict):
     else:
         success_level = "high"
 
+    # Handle missing, empty, or None values.
     available_time = state.get("available_time") or ""
-    available_hours = 0
+    available_hours = 0.0
 
     if "hour" in available_time.lower():
         try:
             available_hours = float(available_time.split()[0])
         except (ValueError, IndexError):
-            available_hours = 0
+            available_hours = 0.0
 
     if available_hours <= 1:
         time_level = "low"
