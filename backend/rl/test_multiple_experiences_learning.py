@@ -147,3 +147,6 @@ def test_multiple_experiences_influence_decision():
 
     finally:
         test_engine.dispose()
+
+if __name__ == "__main__":
+    test_multiple_experiences_influence_decision()
