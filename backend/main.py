@@ -290,20 +290,25 @@ def record_task_outcome(
                 detail="An outcome has already been recorded for this task."
             )
 
-        # 4. Calculate the user's success rate before this outcome.
-        success_rate = calculate_success_rate(current_user_id)
+        # Use the original RL state saved when the action was selected.
+        if task.rl_state is not None:
+            state = task.rl_state
 
-        # 5. Build the state used by the RL learning system.
-        state = {
-            "task_id": task.id,
-            "task_title": task.title,
-            "priority": task.priority,
-            "status": task.status,
-            "deadline": task.deadline,
-            "available_time": task.available_time,
-            "success_rate": success_rate,
-            "difficulty": task.difficulty
-        }
+        else:
+            # 4. Calculate the user's success rate before this outcome.
+            success_rate = calculate_success_rate(current_user_id)
+
+            # 5. Build the state used by the RL learning system.
+            state = {
+                "task_id": task.id,
+                "task_title": task.title,
+                "priority": task.priority,
+                "status": task.status,
+                "deadline": task.deadline,
+                "available_time": task.available_time,
+                "success_rate": success_rate,
+                "difficulty": task.difficulty
+            }
 
         # 6. Calculate the reward for the submitted outcome.
         reward = calculate_reward(request.result)
