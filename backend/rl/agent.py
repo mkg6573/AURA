@@ -38,6 +38,7 @@ def choose_task_action(
             raise ValueError("Task not found for this user")
 
         db_task.rl_action = decision["action"]
+        db_task.rl_state = decision["state"]
 
         db.commit()
 
