@@ -87,3 +87,5 @@ def inspect_suspicious_experiences(user_id: int = 3):
         db.close()
 
 
+if __name__ == "__main__":
+    inspect_suspicious_experiences()
