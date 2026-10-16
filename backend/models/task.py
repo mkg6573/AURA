@@ -1,4 +1,4 @@
-from sqlalchemy import Column,Integer,String,Text,DateTime
+from sqlalchemy import Column,Integer,String,Text,DateTime,JSON
 from sqlalchemy.sql import func
 from backend.database.connection import Base
 
