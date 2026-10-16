@@ -42,6 +42,12 @@ def choose_task_action(
 
         db.commit()
 
+        db.refresh(db_task)
+
+        print("RL action saved:", db_task.rl_action)
+        print("RL state saved:", db_task.rl_state)
+        print("Task ID:", db_task.id)
+
     except Exception:
         db.rollback()
         raise
