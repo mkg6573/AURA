@@ -1,7 +1,7 @@
 from backend.database.connection import SessionLocal
 from backend.models.experience import Experience
 from backend.models.task_outcome import TaskOutcome
-from backend.models.task import Task
+from backend.models.task import 
 
 
 def inspect_suspicious_experiences(user_id: int = 3):
