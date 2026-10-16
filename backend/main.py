@@ -290,18 +290,18 @@ def record_task_outcome(
                 detail="An outcome has already been recorded for this task."
             )
 
-        # Use the original RL state when available.
+        # 4. Use the original RL state when available.
+        # getattr() safely handles older tasks and mock objects
+        # that do not have an rl_state attribute.
         saved_state = getattr(task, "rl_state", None)
 
-        # Use the original RL state saved when the action was selected.
-        if task.rl_state is not None:
-            state = task.rl_state
+        if saved_state is not None:
+            state = saved_state
 
         else:
-            # 4. Calculate the user's success rate before this outcome.
+            # Fallback for older tasks without a saved RL state.
             success_rate = calculate_success_rate(current_user_id)
 
-            # 5. Build the state used by the RL learning system.
             state = {
                 "task_id": task.id,
                 "task_title": task.title,
@@ -313,10 +313,10 @@ def record_task_outcome(
                 "difficulty": task.difficulty
             }
 
-        # 6. Calculate the reward for the submitted outcome.
+        # 5. Calculate the reward for the submitted outcome.
         reward = calculate_reward(request.result)
 
-        # 7. Create the outcome using the shared database session.
+        # 6. Create the outcome using the shared database session.
         outcome = create_outcome(
             user_id=current_user_id,
             task_id=task_id,
@@ -337,7 +337,7 @@ def record_task_outcome(
                 detail="Task not found"
             )
 
-        # 8. Update the task status using the same session.
+        # 7. Update the task status using the same session.
         if request.result == "completed":
             updated_task = update_task_status(
                 task_id=task_id,
@@ -364,7 +364,7 @@ def record_task_outcome(
                 detail="Task not found"
             )
 
-        # 9. Record the RL experience using the same session.
+        # 8. Record the RL experience using the same session.
         experience = learn_from_outcome(
             user_id=current_user_id,
             task_id=task_id,
@@ -374,7 +374,7 @@ def record_task_outcome(
             db=db
         )
 
-        # 10. Commit the outcome, task update, and experience together.
+        # 9. Commit the outcome, task update, and experience together.
         db.commit()
 
         # Refresh objects to retrieve database-generated fields.
@@ -441,7 +441,7 @@ def record_task_outcome(
         # Always close the database session.
         db.close()
 
-    # 11. Generate reflection after the transaction succeeds.
+    # 10. Generate reflection after the transaction succeeds.
     # Reflection failure must not undo a successful outcome transaction.
     reflection = None
 
@@ -462,7 +462,7 @@ def record_task_outcome(
             current_user_id
         )
 
-    # 12. Return the outcome and RL learning information.
+    # 11. Return the outcome and RL learning information.
     return {
         "id": outcome.id,
         "task_id": outcome.task_id,
