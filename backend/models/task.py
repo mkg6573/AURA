@@ -42,6 +42,11 @@ class Task(Base):
         nullable=True
     )
 
+    rl_state = Column(
+        JSON,
+        nullable=True
+    )
+
     priority = Column(
         String(50),
         default="medium"
