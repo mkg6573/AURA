@@ -1,6 +1,6 @@
 from fastapi import FastAPI,HTTPException,Depends
 from pydantic import BaseModel
-from datetime import datetime
+from datetime import datetime,timezone
 from typing import Literal
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.exc import IntegrityError
@@ -316,7 +316,7 @@ def record_task_outcome(
             feedback=request.feedback,
             reward=reward,
             completed_at=(
-                datetime.now()
+                datetime.now(timezone.utc)
                 if request.result == "completed"
                 else None
             ),
