@@ -1,6 +1,5 @@
 from backend.database.experience_repository import get_experiences
 from backend.rl.rewards import calculate_action_rewards
-from backend.rl.state import get_state_key
 from backend.rl.policy import choose_action
 from backend.rl.actions import ACTIONS
 
@@ -8,16 +7,17 @@ from backend.rl.actions import ACTIONS
 def test_real_policy_learning():
     user_id = 3
 
-    # 1. Retrieve real experiences from Neon.
+    # 1. Retrieve actual experiences from Neon.
     experiences = get_experiences(user_id)
 
     assert experiences, (
         "No RL experiences found for this user."
     )
 
+    print("\n===== REAL RL POLICY EVALUATION =====")
     print("Total saved experiences:", len(experiences))
 
-    # 2. Calculate average rewards from saved experiences.
+    # 2. Calculate average rewards.
     learned_rewards = calculate_action_rewards(
         user_id=user_id
     )
@@ -26,9 +26,8 @@ def test_real_policy_learning():
         "No learned action rewards found."
     )
 
-    # 3. Find a state that has multiple learned actions.
-    selected_state = None
-    state_rewards = None
+    # 3. Find a state with multiple learned actions.
+    comparable_states = []
 
     for state_key, rewards in learned_rewards.items():
         valid_rewards = {
@@ -38,38 +37,42 @@ def test_real_policy_learning():
         }
 
         if len(valid_rewards) >= 2:
-            selected_state = state_key
-            state_rewards = valid_rewards
-            break
+            comparable_states.append(
+                (state_key, valid_rewards)
+            )
 
-    if state_rewards is None:
-        print(
-            "Not enough actions for one state to compare. "
-            "Need at least two learned actions for the same state."
-        )
-        return
+    # Fail explicitly if the data is insufficient.
+    assert comparable_states, (
+        "Insufficient real experiences: no state has "
+        "at least two actions with learned rewards. "
+        "Collect more outcomes for comparable states."
+    )
+
+    # Evaluate the first state with multiple actions.
+    selected_state, state_rewards = comparable_states[0]
 
     print("\nState key:", selected_state)
     print("Learned rewards:", state_rewards)
 
-    # 4. Disable exploration for deterministic testing.
+    # 4. Disable exploration.
     selected_action = choose_action(
         state={},
         action_rewards=state_rewards,
-        epsilon=0.0
+        epsilon=0.0,
     )
 
-    # 5. Verify that the highest-reward action was selected.
+    # 5. Verify highest-average-reward selection.
     expected_action = max(
         state_rewards,
-        key=state_rewards.get
+        key=state_rewards.get,
     )
 
     print("\nExpected action:", expected_action)
     print("Selected action:", selected_action)
 
     assert selected_action == expected_action, (
-        "Policy did not select the highest-reward action."
+        "Policy did not select the action with the "
+        "highest average learned reward."
     )
 
     print("\nReal policy learning test passed!")
