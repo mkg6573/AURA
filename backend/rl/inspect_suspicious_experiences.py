@@ -36,4 +36,54 @@ def inspect_suspicious_experiences(user_id: int = 3):
                 .first()
             )
 
-            
+            outcome = (
+                db.query(TaskOutcome)
+                .filter(
+                    TaskOutcome.user_id == user_id,
+                    TaskOutcome.task_id == experience.task_id,
+                )
+                .first()
+            )
+
+            print(f"\nExperience ID: {experience.id}")
+            print(f"Task ID: {experience.task_id}")
+            print(f"Action: {experience.action}")
+            print(f"Reward: {experience.reward}")
+            print(f"State: {experience.state}")
+            print(f"Created at: {experience.created_at}")
+            print(f"Matching task exists: {task is not None}")
+            print(f"Matching outcome exists: {outcome is not None}")
+
+        # Inspect experiences for tasks with repeated records.
+        duplicate_task_ids = [71, 72, 73, 100, 298]
+
+        print("\n===== REPEATED TASK EXPERIENCES =====")
+
+        for task_id in duplicate_task_ids:
+            experiences = (
+                db.query(Experience)
+                .filter(
+                    Experience.user_id == user_id,
+                    Experience.task_id == task_id,
+                )
+                .order_by(Experience.created_at, Experience.id)
+                .all()
+            )
+
+            if not experiences:
+                continue
+
+            print(f"\nTask ID: {task_id}")
+
+            for experience in experiences:
+                print(
+                    f"  Experience ID: {experience.id}, "
+                    f"Action: {experience.action}, "
+                    f"Reward: {experience.reward}, "
+                    f"Created at: {experience.created_at}"
+                )
+
+    finally:
+        db.close()
+
+
