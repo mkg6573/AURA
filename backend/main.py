@@ -290,6 +290,9 @@ def record_task_outcome(
                 detail="An outcome has already been recorded for this task."
             )
 
+        # Use the original RL state when available.
+        saved_state = getattr(task, "rl_state", None)
+
         # Use the original RL state saved when the action was selected.
         if task.rl_state is not None:
             state = task.rl_state
