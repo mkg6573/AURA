@@ -5,7 +5,7 @@ from backend.models.task import Task
 
 
 def inspect_suspicious_experiences(user_id: int = 3):
-    db = SessionLocal()
+    db = SessionLocal
 
     try:
         # Inspect the known suspicious experience IDs.
