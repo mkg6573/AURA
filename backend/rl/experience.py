@@ -56,3 +56,14 @@ class Experience(Base):
         String(100),
         nullable=False,
     )
+
+    # Result received after the action.
+    reward = Column(
+        Float,
+        nullable=False,
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+    )
