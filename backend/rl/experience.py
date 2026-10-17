@@ -29,3 +29,9 @@ class Experience(Base):
         nullable=False,
         index=True,
     )
+
+    task_id = Column(
+        Integer,
+        nullable=False,
+        index=True,
+    )
