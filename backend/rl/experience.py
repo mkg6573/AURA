@@ -35,3 +35,6 @@ class Experience(Base):
         nullable=False,
         index=True,
     )
+
+    # The outcome that generated this learning experience.
+    # Nullable to preserve existing historical records.
