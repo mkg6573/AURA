@@ -13,6 +13,9 @@ def create_experience(
 ):
     close_db = db is None
 
+    if close_db:
+        db = SessionLocal()
+
 
 def get_experiences(user_id: int):
     db = SessionLocal()
