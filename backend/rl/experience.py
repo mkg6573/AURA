@@ -50,3 +50,9 @@ class Experience(Base):
         JSON,
         nullable=False,
     )
+
+    # Decision/action taken by AURA.
+    action = Column(
+        String(100),
+        nullable=False,
+    )
