@@ -16,6 +16,36 @@ def create_experience(
     if close_db:
         db = SessionLocal()
 
+    try:
+        # Prevent duplicate experiences for the same outcome.
+        if outcome_id is not None:
+            existing_experience = db.query(Experience).filter(
+                Experience.outcome_id == outcome_id
+            ).first()
+
+            if existing_experience is not None:
+                raise ValueError(
+                    "An experience already exists for this outcome."
+                )
+
+        experience = Experience(
+            user_id=user_id,
+            task_id=task_id,
+            outcome_id=outcome_id,
+            state=state,
+            action=action,
+            reward=reward
+        )
+
+        db.add(experience)
+
+        # Commit only when this function owns the session.
+        if close_db:
+            db.commit()
+            db.refresh(experience)
+
+        return experience
+
 
 def get_experiences(user_id: int):
     db = SessionLocal()
