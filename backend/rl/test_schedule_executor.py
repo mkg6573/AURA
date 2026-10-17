@@ -1,40 +1,33 @@
 from datetime import datetime, timezone
+from unittest.mock import MagicMock, patch
 
-from backend.database.connection import SessionLocal
-from backend.models.task import Task
 from backend.rl.action_executor import execute_action
 
 
-db = SessionLocal()
+def test_schedule_executor():
+    task = MagicMock()
+    task.id = 25
+    task.user_id = 3
+    task.title = "Master Control Flow Structures"
+    task.duration_minutes = 120
+    task.available_time = None
+    task.status = "pending"
+    task.scheduled_at = None
+    task.deadline = None
 
-try:
-    task = db.query(Task).filter(
-        Task.id == 25,
-        Task.user_id == 3
-    ).first()
+    scheduled_time = datetime(
+        2026, 10, 19, 10, 0, tzinfo=timezone.utc
+    )
 
-    if task is None:
-        print("Task not found")
-
-    else:
-        scheduled_time = datetime(
-            2026,
-            10,
-            11,
-            18,
-            0,
-            tzinfo=timezone.utc
-        )
-
+    with patch(
+        "backend.rl.action_executor.find_available_slot",
+        return_value=scheduled_time,
+    ):
         result = execute_action(
             task=task,
             action="schedule_task",
             user_id=3,
-            scheduled_at=scheduled_time
+            scheduled_at=scheduled_time,
         )
 
-        print("===== SCHEDULE EXECUTION =====")
-        print(result)
-
-finally:
-    db.close()
+    assert result is not None
