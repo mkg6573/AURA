@@ -1,4 +1,6 @@
 from backend.database.experience_repository import create_experience
+
+
 def record_experience(
     user_id: int,
     task_id: int,
@@ -14,6 +16,7 @@ def record_experience(
     If a database session is provided, the caller manages
     the transaction.
     """
+
     return create_experience(
         user_id=user_id,
         task_id=task_id,
