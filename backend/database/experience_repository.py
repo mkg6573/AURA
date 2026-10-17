@@ -2,7 +2,15 @@ from backend.database.connection import SessionLocal
 from backend.models.experience import Experience
 
 
-
+def create_experience(
+    user_id: int,
+    task_id: int,
+    state: dict,
+    action: str,
+    reward: float,
+    outcome_id: int | None = None,
+    db=None
+):
 
 
 def get_experiences(user_id: int):
