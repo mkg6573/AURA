@@ -44,3 +44,9 @@ class Experience(Base):
         nullable=True,
         index=True,
     )
+
+    # Information about the situation when the decision was made.
+    state = Column(
+        JSON,
+        nullable=False,
+    )
