@@ -51,6 +51,10 @@ def create_experience(
             db.rollback()
         raise
 
+    finally:
+        if close_db:
+            db.close()
+
 
 def get_experiences(user_id: int):
     db = SessionLocal()
