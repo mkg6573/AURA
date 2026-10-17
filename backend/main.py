@@ -372,6 +372,7 @@ def record_task_outcome(
             state=state,
             action=action,
             reward=reward,
+            outcome_id=outcome.id,
             db=db
         )
 
