@@ -2,45 +2,7 @@ from backend.database.connection import SessionLocal
 from backend.models.experience import Experience
 
 
-def create_experience(
-    user_id: int,
-    task_id: int,
-    state: dict,
-    action: str,
-    reward: float,
-    db=None
-):
-    close_db = db is None
 
-    if close_db:
-        db = SessionLocal()
-
-    try:
-        experience = Experience(
-            user_id=user_id,
-            task_id=task_id,
-            state=state,
-            action=action,
-            reward=reward
-        )
-
-        db.add(experience)
-
-        # Commit only when this function owns the session.
-        if close_db:
-            db.commit()
-            db.refresh(experience)
-
-        return experience
-
-    except Exception:
-        if close_db:
-            db.rollback()
-        raise
-
-    finally:
-        if close_db:
-            db.close()
 
 
 def get_experiences(user_id: int):
