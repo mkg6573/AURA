@@ -8,3 +8,9 @@ def record_experience(
     outcome_id: int | None = None,
     db=None
 ):
+    """
+    Store one RL experience associated with a task outcome.
+
+    If a database session is provided, the caller manages
+    the transaction.
+    """
