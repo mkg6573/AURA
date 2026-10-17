@@ -10,3 +10,14 @@ from sqlalchemy import (
 )
 from sqlalchemy.sql import func
 from backend.database.connection import Base
+
+
+class Experience(Base):
+    __tablename__ = "experiences"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "outcome_id",
+            name="uq_experiences_outcome_id",
+        ),
+    )
