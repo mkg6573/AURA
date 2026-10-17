@@ -38,3 +38,9 @@ class Experience(Base):
 
     # The outcome that generated this learning experience.
     # Nullable to preserve existing historical records.
+    outcome_id = Column(
+        Integer,
+        ForeignKey("task_outcomes.id"),
+        nullable=True,
+        index=True,
+    )
