@@ -14,3 +14,12 @@ def record_experience(
     If a database session is provided, the caller manages
     the transaction.
     """
+    return create_experience(
+        user_id=user_id,
+        task_id=task_id,
+        state=state,
+        action=action,
+        reward=reward,
+        outcome_id=outcome_id,
+        db=db
+    )
