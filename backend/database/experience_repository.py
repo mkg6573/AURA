@@ -11,6 +11,7 @@ def create_experience(
     outcome_id: int | None = None,
     db=None
 ):
+    close_db = db is None
 
 
 def get_experiences(user_id: int):
