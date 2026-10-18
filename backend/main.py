@@ -339,6 +339,7 @@ def record_task_outcome(
             )
 
         # Ensure the outcome has a database-generated ID.
+        db.flush()
 
         # 7. Update the task status using the same session.
         if request.result == "completed":
