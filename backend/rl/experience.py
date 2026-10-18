@@ -24,4 +24,9 @@ def record_experience(
     if outcome_id is not None:
         experience_data["outcome_id"] = outcome_id
 
+    print(
+    f"[DEBUG] record_experience received outcome_id: "
+    f"{experience_data.get('outcome_id')}"
+    )
+    
     return create_experience(**experience_data)
