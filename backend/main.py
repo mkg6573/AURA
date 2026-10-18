@@ -378,7 +378,7 @@ def record_task_outcome(
         )
 
         print(f"[DEBUG] Experience ID: {experience.id}")
-        
+        print(f"[DEBUG] Experience outcome_id: {experience.outcome_id}")
 
         # 9. Commit the outcome, task update, and experience together.
         db.commit()
