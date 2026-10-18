@@ -340,6 +340,7 @@ def record_task_outcome(
 
         # Ensure the outcome has a database-generated ID.
         db.flush()
+        print(f"[DEBUG] Outcome ID after flush: {outcome.id}")
 
         # 7. Update the task status using the same session.
         if request.result == "completed":
