@@ -338,6 +338,8 @@ def record_task_outcome(
                 detail="Task not found"
             )
 
+        # Ensure the outcome has a database-generated ID.
+
         # 7. Update the task status using the same session.
         if request.result == "completed":
             updated_task = update_task_status(
