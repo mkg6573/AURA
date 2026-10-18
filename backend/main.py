@@ -366,6 +366,7 @@ def record_task_outcome(
             )
 
         # 8. Record the RL experience using the same session.
+        print(f"[DEBUG] Outcome ID before learning: {outcome.id}")
         experience = learn_from_outcome(
             user_id=current_user_id,
             task_id=task_id,
