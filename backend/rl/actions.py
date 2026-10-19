@@ -8,4 +8,5 @@ ACTIONS = [
 
 
 def is_valid_action(action: str) -> bool:
+    
     return action in ACTIONS
