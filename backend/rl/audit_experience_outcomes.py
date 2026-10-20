@@ -104,6 +104,7 @@ def audit_experience_outcomes(user_id: int = 3):
         if experiences_without_outcomes:
             for experience in experiences_without_outcomes:
                 print(
+                    
                     f"Experience ID: {experience.id}, "
                     f"Task ID: {experience.task_id}, "
                     f"Action: {experience.action}"
