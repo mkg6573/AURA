@@ -75,7 +75,5 @@ git commit -m "Update AURA"
 git push
 
 
-
-
 mohit3@example.com
 mypassword123
