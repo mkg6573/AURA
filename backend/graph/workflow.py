@@ -186,9 +186,7 @@ def execution_node(state: AuraState):
 
     executed_tasks = []
 
-    # Tracks the end of the most recently scheduled task.
     last_scheduled_at = None
-    last_duration_minutes = 60
 
     db = SessionLocal()
 
@@ -216,12 +214,12 @@ def execution_node(state: AuraState):
                 task=task,
                 action=action,
                 user_id=state["user_id"],
-                last_scheduled_at=last_scheduled_at
+                last_scheduled_at=last_scheduled_at,
+                db=db
             )
 
             scheduled_at = result.get("scheduled_at")
 
-            # If scheduling succeeded, track the task's end time.
             if scheduled_at is not None:
 
                 duration_minutes = (
@@ -242,8 +240,6 @@ def execution_node(state: AuraState):
                     + timedelta(minutes=duration_minutes)
                 )
 
-                last_duration_minutes = duration_minutes
-
             executed_tasks.append({
                 **task_data,
                 "execution_result": result["message"],
@@ -259,12 +255,19 @@ def execution_node(state: AuraState):
                 result["message"]
             )
 
+        # Commit all action changes together.
+        db.commit()
+
+        return {
+            "tasks": executed_tasks
+        }
+
+    except Exception:
+        db.rollback()
+        raise
+
     finally:
         db.close()
-
-    return {
-        "tasks": executed_tasks
-    }
 
 
 graph = StateGraph(AuraState)
