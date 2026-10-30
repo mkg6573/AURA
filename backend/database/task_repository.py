@@ -259,9 +259,13 @@ def schedule_task(
 def update_task_duration(
     task_id: int,
     user_id: int,
-    duration_minutes: int
+    duration_minutes: int,
+    db=None
 ):
-    db = SessionLocal()
+    close_db = db is None
+
+    if close_db:
+        db = SessionLocal()
 
     try:
         task = db.query(Task).filter(
@@ -274,14 +278,19 @@ def update_task_duration(
 
         task.duration_minutes = duration_minutes
 
-        db.commit()
-        db.refresh(task)
+        if close_db:
+            db.commit()
+            db.refresh(task)
+        else:
+            db.flush()
 
         return task
 
     except Exception:
-        db.rollback()
+        if close_db:
+            db.rollback()
         raise
 
     finally:
-        db.close()
+        if close_db:
+            db.close()
