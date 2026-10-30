@@ -135,12 +135,15 @@ def create_subtask(
     user_id: int,
     parent_task_id: int,
     title: str,
-    description: str
+    description: str,
+    db=None
 ):
-    db = SessionLocal()
+    close_db = db is None
+
+    if close_db:
+        db = SessionLocal()
 
     try:
-        # Make sure the parent task belongs to this user
         parent_task = db.query(Task).filter(
             Task.id == parent_task_id,
             Task.user_id == user_id
@@ -163,17 +166,22 @@ def create_subtask(
         )
 
         db.add(subtask)
-        db.commit()
-        db.refresh(subtask)
+        db.flush()
+
+        if close_db:
+            db.commit()
+            db.refresh(subtask)
 
         return subtask
 
     except Exception:
-        db.rollback()
+        if close_db:
+            db.rollback()
         raise
 
     finally:
-        db.close()
+        if close_db:
+            db.close()
 
 
 def delete_test_tasks(user_id: int):
