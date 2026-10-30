@@ -78,7 +78,8 @@ def find_available_slot(
     user_id: int,
     proposed_start: datetime,
     duration_minutes: int = 60,
-    exclude_task_id: int | None = None
+    exclude_task_id: int | None = None,
+    db=None
 ) -> datetime:
     """
     Find the next available task slot.
