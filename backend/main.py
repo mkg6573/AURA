@@ -398,7 +398,7 @@ def record_task_outcome(
 
         print(
             f"[DEBUG] Experience outcome_id after flush: "
-            f"{experience.outcome_id}"
+            f"{getattr(experience, 'outcome_id', None)}"
         )
 
         # 9. Commit outcome, task update, and experience together.
