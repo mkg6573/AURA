@@ -219,9 +219,13 @@ def delete_test_tasks(user_id: int):
 def schedule_task(
     task_id: int,
     user_id: int,
-    scheduled_at: datetime
+    scheduled_at: datetime,
+    db=None
 ):
-    db = SessionLocal()
+    close_db = db is None
+
+    if close_db:
+        db = SessionLocal()
 
     try:
         task = db.query(Task).filter(
@@ -234,17 +238,22 @@ def schedule_task(
 
         task.scheduled_at = scheduled_at
 
-        db.commit()
-        db.refresh(task)
+        if close_db:
+            db.commit()
+            db.refresh(task)
+        else:
+            db.flush()
 
         return task
 
     except Exception:
-        db.rollback()
+        if close_db:
+            db.rollback()
         raise
 
     finally:
-        db.close()
+        if close_db:
+            db.close()
 
 
 def update_task_duration(
