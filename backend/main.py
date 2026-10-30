@@ -1,17 +1,19 @@
-from fastapi import FastAPI,HTTPException,Depends
+from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel
-from datetime import datetime,timezone
+from datetime import datetime, timezone
 from typing import Literal
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.exc import IntegrityError
 
-
-from backend.database.task_repository import (save_tasks,get_tasks,update_task_status,delete_task)
+from backend.database.task_repository import (
+    save_tasks, get_tasks, update_task_status, delete_task
+)
 from backend.graph.workflow import aura
-from backend.database.user_repository import create_user,get_user_by_email,verify_password
-from backend.auth.security import create_access_token
-from backend.auth.security import get_current_user
-from backend.database.outcome_repository import (create_outcome,get_outcomes)
+from backend.database.user_repository import (
+    create_user, get_user_by_email, verify_password
+)
+from backend.auth.security import create_access_token, get_current_user
+from backend.database.outcome_repository import create_outcome, get_outcomes
 from backend.agents.reflection import reflect_on_outcomes
 from backend.database.experience_repository import create_experience
 from backend.rl.learning import learn_from_outcome
@@ -29,12 +31,15 @@ app = FastAPI(
     version="1.0.0"
 )
 
+
 class TaskCreate(BaseModel):
-    title:str
-    description:str| None = None
+    title: str
+    description: str | None = None
+
 
 class GoalRequest(BaseModel):
-    user_input:str
+    user_input: str
+
 
 class TaskResponse(BaseModel):
     id: int
@@ -43,18 +48,21 @@ class TaskResponse(BaseModel):
     status: str
     priority: str
 
+
 class TaskUpdateResponse(TaskResponse):
     completed_at: datetime | None
 
 
 class UserCreate(BaseModel):
-    name:str
-    email:str
-    password:str
+    name: str
+    email: str
+    password: str
+
 
 class LoginRequest(BaseModel):
-    email:str
-    password:str
+    email: str
+    password: str
+
 
 class OutcomeRequest(BaseModel):
     result: Literal[
@@ -78,10 +86,11 @@ def calculate_reward(result: str) -> float:
 
 @app.get("/")
 def home():
-    return{
-        "message":"AURA API is running",
-        "status":"success"
+    return {
+        "message": "AURA API is running",
+        "status": "success"
     }
+
 
 @app.post("/tasks", response_model=TaskResponse)
 def create_task(
@@ -107,12 +116,13 @@ def create_task(
     }
 
 
-@app.get("/tasks",response_model=list[TaskResponse])
+@app.get("/tasks", response_model=list[TaskResponse])
 def get_all_tasks(
-    current_user_id:int=Depends(get_current_user)
+    current_user_id: int = Depends(get_current_user)
 ):
-    
+
     tasks = get_tasks(current_user_id)
+
     return [
         {
             "id": task.id,
@@ -182,12 +192,12 @@ def remove_task(
 
 @app.post("/goals")
 def create_goal(
-    request:GoalRequest,
-    current_user_id = Depends(get_current_user)
-    ):
+    request: GoalRequest,
+    current_user_id=Depends(get_current_user)
+):
     result = aura.invoke({
         "user_input": request.user_input,
-        "user_id":current_user_id,
+        "user_id": current_user_id,
         "goal": "",
         "deadline": "",
         "available_time": "",
@@ -206,10 +216,10 @@ def create_goal(
 
 
 @app.post("/users")
-def register_user(user:UserCreate):
+def register_user(user: UserCreate):
     new_user = create_user(
-        name = user.name,
-        email = user.email,
+        name=user.name,
+        email=user.email,
         password=user.password
     )
 
@@ -292,15 +302,12 @@ def record_task_outcome(
             )
 
         # 4. Use the original RL state when available.
-        # getattr() safely handles older tasks and mock objects
-        # that do not have an rl_state attribute.
         saved_state = getattr(task, "rl_state", None)
 
         if saved_state is not None:
             state = saved_state
 
         else:
-            # Fallback for older tasks without a saved RL state.
             success_rate = calculate_success_rate(current_user_id)
 
             state = {
@@ -314,7 +321,7 @@ def record_task_outcome(
                 "difficulty": task.difficulty
             }
 
-        # 5. Calculate the reward for the submitted outcome.
+        # 5. Calculate the reward.
         reward = calculate_reward(request.result)
 
         # 6. Create the outcome using the shared database session.
@@ -340,9 +347,10 @@ def record_task_outcome(
 
         # Ensure the outcome has a database-generated ID.
         db.flush()
+
         print(f"[DEBUG] Outcome ID after flush: {outcome.id}")
 
-        # 7. Update the task status using the same session.
+        # 7. Update task status using the same session.
         if request.result == "completed":
             updated_task = update_task_status(
                 task_id=task_id,
@@ -360,7 +368,6 @@ def record_task_outcome(
             )
 
         else:
-            # A skipped task remains unchanged.
             updated_task = task
 
         if updated_task is None:
@@ -369,8 +376,9 @@ def record_task_outcome(
                 detail="Task not found"
             )
 
-        # 8. Record the RL experience using the same session.
+        # 8. Record the RL experience.
         print(f"[DEBUG] Outcome ID before learning: {outcome.id}")
+
         experience = learn_from_outcome(
             user_id=current_user_id,
             task_id=task_id,
@@ -381,10 +389,19 @@ def record_task_outcome(
             db=db
         )
 
-        print(f"[DEBUG] Experience ID: {experience.id}")
-        print(f"[DEBUG] Experience outcome_id: {experience.outcome_id}")
+        # Flush experience to obtain its database-generated ID.
+        db.flush()
 
-        # 9. Commit the outcome, task update, and experience together.
+        print(
+            f"[DEBUG] Experience ID after flush: {experience.id}"
+        )
+
+        print(
+            f"[DEBUG] Experience outcome_id after flush: "
+            f"{experience.outcome_id}"
+        )
+
+        # 9. Commit outcome, task update, and experience together.
         db.commit()
 
         # Refresh objects to retrieve database-generated fields.
@@ -392,12 +409,10 @@ def record_task_outcome(
         db.refresh(experience)
 
     except HTTPException:
-        # Roll back changes for HTTP errors.
         db.rollback()
         raise
 
     except ValueError as e:
-        # Handle application-level validation errors.
         db.rollback()
 
         raise HTTPException(
@@ -406,17 +421,14 @@ def record_task_outcome(
         ) from e
 
     except IntegrityError as e:
-        # Roll back the transaction after an integrity error.
         db.rollback()
 
-        # PostgreSQL exposes the constraint name through diag.
         constraint_name = getattr(
             getattr(e.orig, "diag", None),
             "constraint_name",
             None
         )
 
-        # SQLite and some other drivers expose the error differently.
         error_message = str(e.orig).lower()
 
         is_duplicate_outcome = (
@@ -439,20 +451,16 @@ def record_task_outcome(
                 detail="An outcome has already been recorded for this task."
             ) from e
 
-        # Do not misclassify unrelated database errors.
         raise
 
     except Exception:
-        # Roll back all uncommitted changes for unexpected errors.
         db.rollback()
         raise
 
     finally:
-        # Always close the database session.
         db.close()
 
-    # 10. Generate reflection after the transaction succeeds.
-    # Reflection failure must not undo a successful outcome transaction.
+    # 10. Generate reflection after successful transaction.
     reflection = None
 
     try:
@@ -472,7 +480,7 @@ def record_task_outcome(
             current_user_id
         )
 
-    # 11. Return the outcome and RL learning information.
+    # 11. Return outcome and RL learning information.
     return {
         "id": outcome.id,
         "task_id": outcome.task_id,
