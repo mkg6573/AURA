@@ -3,7 +3,7 @@ from backend.rl.state import build_task_state
 from backend.rl.user_stats import calculate_success_rate
 from backend.database.connection import SessionLocal
 from backend.models.task import Task
-
+from backend.rl.state import build_task_state
 
 def choose_task_action(
     user_id: int,
