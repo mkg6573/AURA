@@ -43,6 +43,8 @@ def test_db(monkeypatch):
         "backend.database.user_repository",
         "backend.rl.agent",
         "backend.rl.scheduling_conflicts",
+        "backend.agents.reflection_service",
+        "backend.agents.reflection"
     ]
 
     for module_name in modules:
