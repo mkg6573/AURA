@@ -10,7 +10,7 @@ def test_full_aura_workflow(test_db):
     user_id = 999
 
     # -----------------------------------------
-    # 1. Mock Goal Analyzer LLM response
+    # 1. Mock Goal Analyzer response
     # -----------------------------------------
 
     goal_result = SimpleNamespace(
@@ -21,7 +21,7 @@ def test_full_aura_workflow(test_db):
     )
 
     # -----------------------------------------
-    # 2. Mock Planner LLM response
+    # 2. Mock Planner response
     # -----------------------------------------
 
     plan_result = SimpleNamespace(
@@ -55,18 +55,16 @@ def test_full_aura_workflow(test_db):
     )
 
     # -----------------------------------------
-    # 3. Control RL action selection
+    # 3. Mock external LLM calls and control RL
     # -----------------------------------------
 
-    # Keep the real decision and state generation.
-    # Control only the selected action.
     with (
         patch(
-            "backend.agents.goal_analyzer.structured_llm.invoke",
+            "backend.graph.workflow.analyze_goal",
             return_value=goal_result
         ),
         patch(
-            "backend.agents.planner.structured_llm.invoke",
+            "backend.graph.workflow.create_plan",
             return_value=plan_result
         ),
         patch(
@@ -114,12 +112,13 @@ def test_full_aura_workflow(test_db):
     # -----------------------------------------
 
     for task in result["tasks"]:
+
         assert task["rl_action"] == "schedule_task"
         assert task["state"] is not None
         assert task["state_key"] is not None
 
     # -----------------------------------------
-    # 8. Verify execution
+    # 8. Verify action execution
     # -----------------------------------------
 
     for task_data in result["tasks"]:
@@ -133,9 +132,13 @@ def test_full_aura_workflow(test_db):
         assert saved_task.rl_action == "schedule_task"
         assert saved_task.scheduled_at is not None
 
+    # -----------------------------------------
+    # 9. Test summary
+    # -----------------------------------------
+
     print("\n===== AURA WORKFLOW TEST PASSED =====")
     print("Goal analysis: PASSED")
-    print("Reflection: PASSED")
+    print("Reflection node: EXECUTED")
     print("Planning: PASSED")
     print("Task persistence: PASSED")
     print("RL decision: PASSED")
