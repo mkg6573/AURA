@@ -27,6 +27,7 @@ def test_db(monkeypatch):
     from backend.models.task import Task
     from backend.models.task_outcome import TaskOutcome
     from backend.models.experience import Experience
+    from backend.models.reflection import ReflectionRecord
 
     Base.metadata.create_all(bind=engine)
 
