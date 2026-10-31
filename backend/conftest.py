@@ -4,18 +4,22 @@ import pytest
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from backend.database.connection import Base
 
 
 @pytest.fixture
-def test_db(monkeypatch):
+def test_db(monkeypatch, tmp_path):
+
+    # -----------------------------------------
+    # 1. Create an isolated SQLite database
+    # -----------------------------------------
+
+    database_file = tmp_path / "aura_test.db"
 
     engine = create_engine(
-        "sqlite://",
+        f"sqlite:///{database_file}",
         connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
     )
 
     TestingSessionLocal = sessionmaker(
@@ -24,16 +28,27 @@ def test_db(monkeypatch):
         bind=engine,
     )
 
-    # Import all required models.
+    # -----------------------------------------
+    # 2. Import all required models
+    # -----------------------------------------
+
     from backend.models.task import Task
     from backend.models.task_outcome import TaskOutcome
     from backend.models.experience import Experience
     from backend.models.reflection import ReflectionRecord
 
+    # -----------------------------------------
+    # 3. Create database tables
+    # -----------------------------------------
+
     Base.metadata.create_all(bind=engine)
 
-    # Redirect database sessions to SQLite.
+    # -----------------------------------------
+    # 4. Redirect application sessions to SQLite
+    # -----------------------------------------
+
     modules = [
+        "backend.database.connection",
         "backend.main",
         "backend.graph.workflow",
         "backend.database.task_repository",
@@ -44,23 +59,31 @@ def test_db(monkeypatch):
         "backend.rl.agent",
         "backend.rl.scheduling_conflicts",
         "backend.agents.reflection_service",
-        "backend.agents.reflection"
+        "backend.agents.reflection",
     ]
 
     for module_name in modules:
+
         module = importlib.import_module(module_name)
 
         if hasattr(module, "SessionLocal"):
+
             monkeypatch.setattr(
                 module,
                 "SessionLocal",
                 TestingSessionLocal,
             )
 
+    # -----------------------------------------
+    # 5. Create test database session
+    # -----------------------------------------
+
     db = TestingSessionLocal()
 
-    yield db
+    try:
+        yield db
 
-    db.close()
-    Base.metadata.drop_all(bind=engine)
-    engine.dispose()
+    finally:
+
+        db.close()
+        engine.dispose()
