@@ -1,4 +1,4 @@
-```python
+
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -147,4 +147,4 @@ def test_duplicate_outcome_through_api():
 
 if __name__ == "__main__":
     test_duplicate_outcome_through_api()
-```
+
