@@ -143,6 +143,7 @@ def test_duplicate_outcome_through_api():
 
         Base.metadata.clear()
         test_engine.dispose()
+        
 
 
 if __name__ == "__main__":
