@@ -18,7 +18,7 @@ SCOPES = [
 ]
 
 
-def get_google_oauth_flow():
+def get_google_oauth_flow(state=None):
     client_config = {
         "web": {
             "client_id": CLIENT_ID,
@@ -33,6 +33,7 @@ def get_google_oauth_flow():
         client_config,
         scopes=SCOPES,
         redirect_uri=REDIRECT_URI,
+        state=state,
     )
 
 

@@ -22,6 +22,7 @@ from backend.models.task import Task
 from backend.rl.user_stats import calculate_success_rate
 from backend.database.outcome_repository import should_reflect
 from backend.agents.reflection_service import generate_and_save_reflection
+from backend.api.calendar_routes import router as calendar_router
 from backend.models.task_outcome import TaskOutcome
 
 
@@ -30,6 +31,8 @@ app = FastAPI(
     description="Autonomous Reinforcement Learning-Based Personal AI Agent",
     version="1.0.0"
 )
+
+app.include_router(calender_router)
 
 
 class TaskCreate(BaseModel):
