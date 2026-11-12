@@ -32,7 +32,7 @@ app = FastAPI(
     version="1.0.0"
 )
 
-app.include_router(calender_router)
+app.include_router(calendar_router)
 
 
 class TaskCreate(BaseModel):
