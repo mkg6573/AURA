@@ -1,6 +1,7 @@
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, HTTPException, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
+from fastapi.responses import JSONResponse
 from datetime import datetime, timezone
 from typing import Literal
 from fastapi.security import OAuth2PasswordRequestForm
@@ -15,6 +16,7 @@ from backend.database.user_repository import (
 )
 from backend.auth.security import create_access_token, get_current_user
 from backend.database.outcome_repository import create_outcome, get_outcomes
+from backend.agents.llm import ModelUnavailable
 from backend.agents.reflection import reflect_on_outcomes
 from backend.database.experience_repository import create_experience
 from backend.rl.learning import learn_from_outcome
@@ -47,21 +49,36 @@ app.add_middleware(
 app.include_router(calendar_router)
 
 
+@app.exception_handler(ModelUnavailable)
+async def model_unavailable(request, error):
+    return JSONResponse(status_code=503, content={"detail": str(error)})
+
+
 class TaskCreate(BaseModel):
     title: str
     description: str | None = None
 
 
 class GoalRequest(BaseModel):
-    user_input: str
+    model_config = ConfigDict(str_strip_whitespace=True)
+    user_input: str = Field(min_length=1)
 
 
 class TaskResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     title: str
     description: str | None
     status: str
     priority: str
+    difficulty: str | None
+    deadline: str | None
+    available_time: str | None
+    scheduled_at: datetime | None
+    duration_minutes: int | None
+    parent_task_id: int | None
+    rl_action: str | None
 
 
 class TaskUpdateResponse(TaskResponse):
@@ -120,15 +137,7 @@ def create_task(
         user_id=current_user_id
     )
 
-    saved_task = saved_tasks[0]
-
-    return {
-        "id": saved_task.id,
-        "title": saved_task.title,
-        "description": saved_task.description,
-        "status": saved_task.status,
-        "priority": saved_task.priority
-    }
+    return saved_tasks[0]
 
 
 @app.get("/tasks", response_model=list[TaskResponse])
@@ -136,18 +145,7 @@ def get_all_tasks(
     current_user_id: int = Depends(get_current_user)
 ):
 
-    tasks = get_tasks(current_user_id)
-
-    return [
-        {
-            "id": task.id,
-            "title": task.title,
-            "description": task.description,
-            "status": task.status,
-            "priority": task.priority
-        }
-        for task in tasks
-    ]
+    return get_tasks(current_user_id)
 
 
 @app.patch("/tasks/{task_id}", response_model=TaskUpdateResponse)
@@ -173,14 +171,7 @@ def update_task(
             detail="Task not found"
         )
 
-    return {
-        "id": task.id,
-        "title": task.title,
-        "description": task.description,
-        "status": task.status,
-        "priority": task.priority,
-        "completed_at": task.completed_at
-    }
+    return task
 
 
 @app.delete("/tasks/{task_id}")
@@ -213,12 +204,6 @@ def create_goal(
     result = aura.invoke({
         "user_input": request.user_input,
         "user_id": current_user_id,
-        "goal": "",
-        "deadline": "",
-        "available_time": "",
-        "target": "",
-        "tasks": [],
-        "response": ""
     })
 
     return {

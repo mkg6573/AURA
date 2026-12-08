@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from backend.agents.llm import llm
+from backend.agents.llm import invoke_structured
 
 
 class GoalInfo(BaseModel):
@@ -9,22 +9,18 @@ class GoalInfo(BaseModel):
     )
 
     deadline: str = Field(
+        max_length=100,
         description="The time limit or deadline by which the goal should be completed. Example: 30 days."
     )
 
     available_time: str = Field(
+        max_length=100,
         description="The amount of time the user has available to work on the goal. Example: 2 hours every day."
     )
 
     target: str = Field(
         description="The measurable result the user wants to achieve. Example: above 80%."
     )
-
-
-structured_llm = llm.with_structured_output(
-    GoalInfo,
-    method="json_schema"
-)
 
 
 def analyze_goal(user_input: str) -> GoalInfo:
@@ -59,6 +55,4 @@ Now analyze this user request:
 {user_input}
 """
 
-    result = structured_llm.invoke(prompt)
-
-    return result
+    return invoke_structured(GoalInfo, prompt, method="json_schema")
