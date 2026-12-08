@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from backend.agents.llm import llm
+from backend.agents.llm import invoke_structured
 
 
 class Reflection(BaseModel):
@@ -18,9 +18,6 @@ class Reflection(BaseModel):
     recommendation: str = Field(
         description="One practical recommendation for improving future task planning"
     )
-
-
-structured_llm = llm.with_structured_output(Reflection)
 
 
 def reflect_on_outcomes(outcomes: list[dict]) -> Reflection:
@@ -50,6 +47,4 @@ IMPORTANT:
 Return only the structured Reflection object.
 """
 
-    result = structured_llm.invoke(prompt)
-
-    return result
+    return invoke_structured(Reflection, prompt)

@@ -1,3 +1,5 @@
+from sqlalchemy import func
+
 from backend.database.connection import SessionLocal
 from backend.models.user import User
 from passlib.context import CryptContext
@@ -45,13 +47,8 @@ def get_user(user_id:int):
     finally:
         db.close()    
 
-def get_user_by_email(email:str):
-    db = SessionLocal()
-
-    try:
-        return db.query(User).filter(
-            User.email == email
-        ).first()
-
-    finally:
-        db.close()
+def get_user_by_email(email: str, *, case_insensitive: bool = False):
+    email_column = func.lower(User.email) if case_insensitive else User.email
+    value = email.lower() if case_insensitive else email
+    with SessionLocal() as db:
+        return db.query(User).filter(email_column == value).first()

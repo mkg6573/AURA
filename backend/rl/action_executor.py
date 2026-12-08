@@ -85,8 +85,10 @@ def execute_action(
                 "Cannot split a task without a title"
             )
 
-        part1_title = f"{task_title} - Part 1"
-        part2_title = f"{task_title} - Part 2"
+        # Keep the part number visible within the task title column.
+        part_title = task_title[:255 - len(" - Part 1")].rstrip()
+        part1_title = f"{part_title} - Part 1"
+        part2_title = f"{part_title} - Part 2"
 
         task_description = (
             task.description or task_title

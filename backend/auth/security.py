@@ -11,6 +11,13 @@ oauth2_schema = OAuth2PasswordBearer(tokenUrl="/login")
 
 load_dotenv()
 SECRET_KEY = os.getenv("SECRET_KEY")
+
+
+def signing_key() -> str:
+    if not SECRET_KEY:
+        raise HTTPException(503, "Set SECRET_KEY to enable account sign-in.")
+    return SECRET_KEY
+
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
@@ -25,7 +32,7 @@ def create_access_token(user_id:int):
 
     token = jwt.encode(
         payload,
-        SECRET_KEY,
+        signing_key(),
         algorithm=ALGORITHM
     )
 
@@ -37,12 +44,12 @@ def get_current_user(
     try:
         payload = jwt.decode(
             token,
-            SECRET_KEY,
+            signing_key(),
             algorithms=[ALGORITHM]
         )
         user_id = payload.get("sub")
 
-        if user_id is None:
+        if user_id is None or payload.get("purpose") is not None:
             raise HTTPException(
                 status_code=401,
                 detail="Invalid token"

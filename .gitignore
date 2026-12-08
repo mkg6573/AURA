@@ -5,5 +5,11 @@ __pycache__/
 
 credentials.json
 token.json
-.env
 .pytest_cache/
+aura.db
+.venv/
+.env.*
+!.env.example
+node_modules/
+dist/
+*.db

@@ -1,11 +1,26 @@
 import importlib
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from backend.database.connection import Base
+def pytest_configure(config):
+    # Some legacy diagnostic scripts query the database during test collection.
+    directory = TemporaryDirectory()
+    config.add_cleanup(directory.cleanup)
+    env = pytest.MonkeyPatch()
+    config.add_cleanup(env.undo)
+    env.setenv("DATABASE_URL", f"sqlite:///{Path(directory.name) / 'collection.db'}")
+    env.setenv("SECRET_KEY", "isolated-pytest-signing-key")
+    env.setenv("GROQ_API_KEY", "")
+
+    from backend.database.create_tables import create_tables, engine
+
+    create_tables()
+    config.add_cleanup(engine.dispose)
 
 
 @pytest.fixture
@@ -29,27 +44,22 @@ def test_db(monkeypatch, tmp_path):
     )
 
     # -----------------------------------------
-    # 2. Import all required models
+    # 2. Create tables for the registered models
     # -----------------------------------------
 
-    from backend.models.task import Task
-    from backend.models.task_outcome import TaskOutcome
-    from backend.models.experience import Experience
-    from backend.models.reflection import ReflectionRecord
-
-    # -----------------------------------------
-    # 3. Create database tables
-    # -----------------------------------------
+    from backend.database.connection import Base
 
     Base.metadata.create_all(bind=engine)
 
     # -----------------------------------------
-    # 4. Redirect application sessions to SQLite
+    # 3. Redirect application sessions to SQLite
     # -----------------------------------------
 
     modules = [
         "backend.database.connection",
         "backend.main",
+        "backend.api.workspace",
+        "backend.api.calendar_routes",
         "backend.graph.workflow",
         "backend.database.task_repository",
         "backend.database.experience_repository",
@@ -75,7 +85,7 @@ def test_db(monkeypatch, tmp_path):
             )
 
     # -----------------------------------------
-    # 5. Create test database session
+    # 4. Create test database session
     # -----------------------------------------
 
     db = TestingSessionLocal()

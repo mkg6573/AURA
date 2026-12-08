@@ -2,12 +2,20 @@ from backend.database.experience_repository import get_experiences
 from backend.rl.rewards import calculate_action_rewards
 from backend.rl.policy import choose_action
 from backend.rl.actions import ACTIONS
+from backend.models.experience import Experience
 
 
-def test_real_policy_learning():
-    user_id = 3
+def test_real_policy_learning(test_db):
+    for task_id, (action, reward) in enumerate([("schedule_task", 1.0), ("split_task", -1.0)], start=1):
+        test_db.add(Experience(user_id=3, task_id=task_id, state={"difficulty": "medium"},
+                               action=action, reward=reward))
+    test_db.commit()
+    evaluate_user_policy(3)
 
-    # 1. Retrieve actual experiences from Neon.
+
+def evaluate_user_policy(user_id):
+
+    # 1. Retrieve persisted experiences.
     experiences = get_experiences(user_id)
 
     assert experiences, (
@@ -79,4 +87,4 @@ def test_real_policy_learning():
 
 
 if __name__ == "__main__":
-    test_real_policy_learning()
+    evaluate_user_policy(3)

@@ -29,6 +29,10 @@ class TaskOutcome(Base):
         index=True
     )
 
+    actual_minutes = Column(Integer)
+    session_feedback = Column(String(20))
+    updated_at = Column(DateTime(timezone=True))
+
     result = Column(
         String(50),
         nullable=False
