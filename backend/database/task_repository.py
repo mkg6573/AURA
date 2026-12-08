@@ -4,41 +4,32 @@ from datetime import datetime,timezone
 from zoneinfo import ZoneInfo
 
 
+def add_tasks(tasks: list, user_id: int, db):
+    saved_tasks = [
+        Task(
+            title=task["title"],
+            description=task["description"],
+            status="pending",
+            priority="medium",
+            difficulty=task.get("difficulty", "medium"),
+            deadline=task.get("deadline"),
+            available_time=task.get("available_time"),
+            user_id=user_id,
+        )
+        for task in tasks
+    ]
+    db.add_all(saved_tasks)
+    db.flush()
+    return saved_tasks
+
+
 def save_tasks(tasks: list, user_id: int):
-
-    db = SessionLocal()
-
-    try:
-        saved_tasks = []
-
-        for task in tasks:
-
-            new_task = Task(
-                title=task["title"],
-                description=task["description"],
-                status="pending",
-                priority="medium",
-                difficulty=task.get("difficulty", "medium"),
-                available_time=task.get("available_time"),
-                user_id=user_id
-            )
-
-            db.add(new_task)
-            saved_tasks.append(new_task)
-
+    with SessionLocal() as db:
+        saved_tasks = add_tasks(tasks, user_id, db)
         db.commit()
-
         for task in saved_tasks:
             db.refresh(task)
-
         return saved_tasks
-
-    except Exception:
-        db.rollback()
-        raise
-
-    finally:
-        db.close()
 
 
 def get_tasks(user_id: int):

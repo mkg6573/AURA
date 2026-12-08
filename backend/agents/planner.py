@@ -1,10 +1,13 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
-from backend.agents.llm import llm
+from backend.agents.llm import invoke_structured
 
 
 # Represents one smaller task
 class Task(BaseModel):
     title: str = Field(
+        min_length=1, max_length=255,
         description="A specific actionable task required to achieve the main goal"
     )
 
@@ -12,7 +15,7 @@ class Task(BaseModel):
         description="A short explanation of what the task involves"
     )
 
-    difficulty: str = Field(
+    difficulty: Literal["easy", "medium", "hard"] = Field(
         description="Difficulty of the task: easy, medium, or hard"
     )
 
@@ -20,12 +23,9 @@ class Task(BaseModel):
 # Represents the complete plan
 class Plan(BaseModel):
     tasks: list[Task] = Field(
+        min_length=5, max_length=10,
         description="A list of 5 to 10 major tasks that decompose the user's goal"
     )
-
-
-# Force the LLM to return the Plan structure
-structured_llm = llm.with_structured_output(Plan)
 
 
 def create_plan(
@@ -163,6 +163,4 @@ Now decompose the user's goal into major actionable tasks
 while appropriately using the previous reflection.
 """
 
-    result = structured_llm.invoke(prompt)
-
-    return result
+    return invoke_structured(Plan, prompt)

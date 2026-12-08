@@ -11,6 +11,9 @@ oauth2_schema = OAuth2PasswordBearer(tokenUrl="/login")
 
 load_dotenv()
 SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError("Set SECRET_KEY before starting the AURA API.")
+
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
@@ -42,7 +45,7 @@ def get_current_user(
         )
         user_id = payload.get("sub")
 
-        if user_id is None:
+        if user_id is None or payload.get("purpose") is not None:
             raise HTTPException(
                 status_code=401,
                 detail="Invalid token"

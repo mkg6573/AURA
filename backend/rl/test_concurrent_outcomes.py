@@ -1,4 +1,6 @@
 import threading
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import (
@@ -31,10 +33,10 @@ class TestOutcome(Base):
     )
 
 
-def test_concurrent_outcomes():
+def test_concurrent_outcomes(tmp_path):
     # Create an isolated SQLite database.
     engine = create_engine(
-        "sqlite:///concurrent_outcomes_test.db",
+        f"sqlite:///{tmp_path / 'concurrent_outcomes_test.db'}",
         connect_args={"check_same_thread": False},
     )
 
@@ -107,4 +109,5 @@ def test_concurrent_outcomes():
 
 
 if __name__ == "__main__":
-    test_concurrent_outcomes()
+    with TemporaryDirectory() as directory:
+        test_concurrent_outcomes(Path(directory))
