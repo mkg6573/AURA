@@ -1,33 +1,26 @@
 from datetime import datetime, timezone
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
+from backend.models.task import Task
 from backend.rl.action_executor import execute_action
 
 
-def test_schedule_executor():
-    task = MagicMock()
-    task.id = 25
-    task.user_id = 3
-    task.title = "Master Control Flow Structures"
-    task.duration_minutes = 120
-    task.available_time = None
-    task.status = "pending"
-    task.scheduled_at = None
-    task.deadline = None
+def test_schedule_executor(test_db):
+    task = Task(user_id=3, title="Master Control Flow Structures", duration_minutes=120)
+    test_db.add(task)
+    test_db.commit()
+    scheduled_time = datetime(2026, 10, 19, 14, 0, tzinfo=timezone.utc)
 
-    scheduled_time = datetime(
-        2026, 10, 19, 10, 0, tzinfo=timezone.utc
-    )
-
-    with patch(
-        "backend.rl.action_executor.find_available_slot",
-        return_value=scheduled_time,
-    ):
+    with patch("backend.rl.action_executor.find_available_slot", return_value=scheduled_time):
         result = execute_action(
             task=task,
             action="schedule_task",
-            user_id=3,
+            user_id=task.user_id,
             scheduled_at=scheduled_time,
+            db=test_db,
         )
 
-    assert result is not None
+    assert result["scheduled_at"] == scheduled_time
+    test_db.commit()
+    test_db.refresh(task)
+    assert task.scheduled_at == scheduled_time.replace(tzinfo=None)

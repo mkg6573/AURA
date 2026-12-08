@@ -4,7 +4,10 @@ from backend.rl.state import get_state_key
 
 
 def calculate_action_rewards(user_id: int):
-    experiences = get_experiences(user_id)
+    return average_action_rewards(get_experiences(user_id))
+
+
+def average_action_rewards(experiences):
 
     state_action_rewards = {}
     state_action_counts = {}

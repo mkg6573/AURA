@@ -1,5 +1,5 @@
 from backend.rl.policy import choose_action, calculate_epsilon
-from backend.rl.rewards import calculate_action_rewards
+from backend.rl.rewards import average_action_rewards
 from backend.rl.state import get_state_key
 from backend.database.experience_repository import get_experiences
 
@@ -8,20 +8,12 @@ def make_decision(
     user_id: int,
     state: dict
 ):
-    # Get all previous experiences for this user
     experiences = get_experiences(user_id)
+    return decide_with_history(state, average_action_rewards(experiences), len(experiences))
 
-    # Count experiences
-    experience_count = len(experiences)
 
-    # Calculate adaptive exploration rate
+def decide_with_history(state: dict, all_state_rewards: dict, experience_count: int):
     epsilon = calculate_epsilon(experience_count)
-
-    # Get learned rewards
-    all_state_rewards = calculate_action_rewards(
-        user_id=user_id
-    )
-
     # Get current state key
     state_key = get_state_key(state)
 

@@ -1,10 +1,15 @@
+import os
+
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, HTTPException, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from fastapi.responses import JSONResponse
 from datetime import datetime, timezone
 from typing import Literal
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.database.task_repository import (
     save_tasks, get_tasks, update_task_status, delete_task
@@ -13,8 +18,9 @@ from backend.graph.workflow import aura
 from backend.database.user_repository import (
     create_user, get_user_by_email, verify_password
 )
-from backend.auth.security import create_access_token, get_current_user
+from backend.auth.security import create_access_token, get_current_user, signing_key
 from backend.database.outcome_repository import create_outcome, get_outcomes
+from backend.agents.llm import ModelUnavailable
 from backend.agents.reflection import reflect_on_outcomes
 from backend.database.experience_repository import create_experience
 from backend.rl.learning import learn_from_outcome
@@ -24,12 +30,14 @@ from backend.rl.user_stats import calculate_success_rate
 from backend.database.outcome_repository import should_reflect
 from backend.agents.reflection_service import generate_and_save_reflection
 from backend.api.calendar_routes import router as calendar_router
+from backend.api.workspace import router as workspace_router
+from backend.models.goal import Goal
 from backend.models.task_outcome import TaskOutcome
 
 
 app = FastAPI(
     title="AURA",
-    description="Autonomous Reinforcement Learning-Based Personal AI Agent",
+    description="Plan goals, track task outcomes, and use feedback to improve your next plan.",
     version="1.0.0"
 )
 
@@ -38,6 +46,9 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        os.getenv("AURA_FRONTEND_URL", "http://127.0.0.1:5173").rstrip("/"),
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -45,6 +56,33 @@ app.add_middleware(
 )
 
 app.include_router(calendar_router)
+app.include_router(workspace_router)
+
+
+@app.exception_handler(SQLAlchemyError)
+async def database_error(request, error):
+    return JSONResponse(status_code=503, content={"detail": "Database unavailable. Check the connection and migrations."})
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, error):
+    details = [{"loc": issue["loc"], "msg": issue["msg"], "type": issue["type"]} for issue in error.errors()]
+    return JSONResponse(status_code=422, content={"detail": details})
+
+
+@app.get("/health", tags=["Health"])
+def health():
+    signing_key()
+    with SessionLocal() as db:
+        db.execute(select(Goal.id, Task.goal_id, TaskOutcome.session_feedback)
+                   .select_from(Goal).join(Task, Task.goal_id == Goal.id)
+                   .join(TaskOutcome, TaskOutcome.task_id == Task.id).limit(0))
+    return {"status": "ok"}
+
+
+@app.exception_handler(ModelUnavailable)
+async def model_unavailable(request, error):
+    return JSONResponse(status_code=503, content={"detail": str(error)})
 
 
 class TaskCreate(BaseModel):
@@ -53,15 +91,25 @@ class TaskCreate(BaseModel):
 
 
 class GoalRequest(BaseModel):
-    user_input: str
+    model_config = ConfigDict(str_strip_whitespace=True)
+    user_input: str = Field(min_length=1)
 
 
 class TaskResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     title: str
     description: str | None
     status: str
     priority: str
+    difficulty: str | None
+    deadline: str | None
+    available_time: str | None
+    scheduled_at: datetime | None
+    duration_minutes: int | None
+    parent_task_id: int | None
+    rl_action: str | None
 
 
 class TaskUpdateResponse(TaskResponse):
@@ -69,9 +117,19 @@ class TaskUpdateResponse(TaskResponse):
 
 
 class UserCreate(BaseModel):
-    name: str
-    email: str
-    password: str
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: SecretStr
+
+    @field_validator("password")
+    @classmethod
+    def bcrypt_password_length(cls, password: SecretStr) -> SecretStr:
+        raw = password.get_secret_value()
+        if len(raw) < 8 or len(raw.encode("utf-8")) > 72:
+            raise ValueError("Use a password of at least 8 characters and at most 72 UTF-8 bytes.")
+        return password
 
 
 class LoginRequest(BaseModel):
@@ -120,15 +178,7 @@ def create_task(
         user_id=current_user_id
     )
 
-    saved_task = saved_tasks[0]
-
-    return {
-        "id": saved_task.id,
-        "title": saved_task.title,
-        "description": saved_task.description,
-        "status": saved_task.status,
-        "priority": saved_task.priority
-    }
+    return saved_tasks[0]
 
 
 @app.get("/tasks", response_model=list[TaskResponse])
@@ -136,18 +186,7 @@ def get_all_tasks(
     current_user_id: int = Depends(get_current_user)
 ):
 
-    tasks = get_tasks(current_user_id)
-
-    return [
-        {
-            "id": task.id,
-            "title": task.title,
-            "description": task.description,
-            "status": task.status,
-            "priority": task.priority
-        }
-        for task in tasks
-    ]
+    return get_tasks(current_user_id)
 
 
 @app.patch("/tasks/{task_id}", response_model=TaskUpdateResponse)
@@ -173,14 +212,7 @@ def update_task(
             detail="Task not found"
         )
 
-    return {
-        "id": task.id,
-        "title": task.title,
-        "description": task.description,
-        "status": task.status,
-        "priority": task.priority,
-        "completed_at": task.completed_at
-    }
+    return task
 
 
 @app.delete("/tasks/{task_id}")
@@ -213,12 +245,6 @@ def create_goal(
     result = aura.invoke({
         "user_input": request.user_input,
         "user_id": current_user_id,
-        "goal": "",
-        "deadline": "",
-        "available_time": "",
-        "target": "",
-        "tasks": [],
-        "response": ""
     })
 
     return {
@@ -232,11 +258,17 @@ def create_goal(
 
 @app.post("/users")
 def register_user(user: UserCreate):
-    new_user = create_user(
-        name=user.name,
-        email=user.email,
-        password=user.password
-    )
+    signing_key()
+    if get_user_by_email(user.email, case_insensitive=True) is not None:
+        raise HTTPException(409, "This email is already registered.")
+    try:
+        new_user = create_user(
+            name=user.name,
+            email=user.email.lower(),
+            password=user.password.get_secret_value(),
+        )
+    except IntegrityError:
+        raise HTTPException(409, "This email is already registered.") from None
 
     return {
         "id": new_user.id,
@@ -249,7 +281,11 @@ def register_user(user: UserCreate):
 def login(
     form_data: OAuth2PasswordRequestForm = Depends()
 ):
-    user = get_user_by_email(form_data.username)
+    signing_key()
+    email = form_data.username.strip()
+    user = get_user_by_email(email)
+    if user is None and email != email.lower():
+        user = get_user_by_email(email.lower())
 
     if user is None:
         raise HTTPException(
@@ -270,7 +306,8 @@ def login(
 
     return {
         "access_token": token,
-        "token_type": "bearer"
+        "token_type": "bearer",
+        "name": user.name
     }
 
 
@@ -286,7 +323,8 @@ def record_task_outcome(
         # 1. Get the task belonging to the authenticated user.
         task = db.query(Task).filter(
             Task.id == task_id,
-            Task.user_id == current_user_id
+            Task.user_id == current_user_id,
+            Task.goal_id.is_(None),
         ).first()
 
         if task is None:

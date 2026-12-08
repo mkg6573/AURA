@@ -23,11 +23,11 @@ def test_reflection_influences_planning():
 
     # Mock the complete structured LLM object.
     with patch(
-        "backend.agents.planner.structured_llm",
+        "backend.agents.planner.invoke_structured",
         new=MagicMock()
     ) as mock_llm:
 
-        mock_llm.invoke.return_value = MagicMock()
+        mock_llm.return_value = MagicMock()
 
         # Test planning without reflection.
         create_plan(
@@ -39,7 +39,7 @@ def test_reflection_influences_planning():
         )
 
         prompt_without_reflection = (
-            mock_llm.invoke.call_args.args[0]
+            mock_llm.call_args.args[1]
         )
 
         assert "PREVIOUS REFLECTION" in prompt_without_reflection
@@ -53,11 +53,11 @@ def test_reflection_influences_planning():
 
     # Test planning with reflection.
     with patch(
-        "backend.agents.planner.structured_llm",
+        "backend.agents.planner.invoke_structured",
         new=MagicMock()
     ) as mock_llm:
 
-        mock_llm.invoke.return_value = MagicMock()
+        mock_llm.return_value = MagicMock()
 
         create_plan(
             goal=goal,
@@ -68,7 +68,7 @@ def test_reflection_influences_planning():
         )
 
         prompt_with_reflection = (
-            mock_llm.invoke.call_args.args[0]
+            mock_llm.call_args.args[1]
         )
 
         assert (
