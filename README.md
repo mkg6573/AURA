@@ -1,5 +1,5 @@
 
-# 🧠 AURA — Personal AI Agent
+# 🧠 AURA — Personal AI Agent.
 
 ### Autonomous Reinforcement Learning Based Personal AI Agent
 
