@@ -1,10 +1,39 @@
+# Backend Framework
 fastapi
-uvicorn[standard]
-python-dotenv
+uvicorn
 pydantic
+python-multipart
 
+# Database
+sqlalchemy
+psycopg2-binary
+
+# AI and Agent Workflow
+langchain
 langchain-core
-langchain-groq
 langgraph
 
+# Authentication and Security
+python-jose[cryptography]
+passlib[bcrypt]
+bcrypt
+cryptography
+
+# Environment Configuration
+python-dotenv
+
+# Google Calendar Integration
+google-api-python-client
+google-auth
+google-auth-oauthlib
+google-auth-httplib2
+
+# HTTP Communication
+requests
+httpx
+
+# Timezone Management
+tzdata
+
+# Testing
 pytest
