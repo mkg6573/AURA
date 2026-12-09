@@ -6,8 +6,14 @@ from backend.database.task_repository import (
     update_task_duration
 )
 
-from backend.rl.scheduler import choose_schedule_time
-from backend.rl.scheduling_conflicts import find_available_slot
+from backend.rl.scheduler import (
+    choose_schedule_time,
+    parse_available_minutes
+)
+
+from backend.rl.scheduling_conflicts import (
+    find_available_slot
+)
 
 
 def execute_action(
@@ -19,63 +25,99 @@ def execute_action(
     db=None
 ):
 
-    # ==========================================
-    # 1. Schedule Task
-    # ==========================================
-    if action == "schedule_task":
+    session_kwargs = {}
 
-        duration = task.duration_minutes or 60
+    if db is not None:
+        session_kwargs["db"] = db
+
+    # ==========================================
+    # 1. Schedule or Reschedule Task
+    # ==========================================
+
+    if action in [
+        "schedule_task",
+        "reschedule_task"
+    ]:
+
+        daily_minutes = parse_available_minutes(
+            getattr(task, "available_time", None)
+        )
+
+        duration = (
+            task.duration_minutes
+            if task.duration_minutes is not None
+            else min(60, daily_minutes)
+        )
 
         if duration <= 0:
             raise ValueError(
                 "Task duration must be greater than zero"
             )
 
+        duration = min(duration, daily_minutes)
+
         if scheduled_at is None:
+
             scheduled_at = choose_schedule_time(
                 duration_minutes=duration,
                 preferred_hour=18,
-                last_scheduled_at=last_scheduled_at
+                last_scheduled_at=last_scheduled_at,
+                daily_minutes=daily_minutes
             )
 
-        # Find an available slot using shared session.
-        slot_kwargs = {
-            "user_id": user_id,
-            "proposed_start": scheduled_at,
-            "duration_minutes": duration
-        }
+        scheduled_at = find_available_slot(
+            user_id=user_id,
+            proposed_start=scheduled_at,
+            duration_minutes=duration,
+            exclude_task_id=task.id,
+            daily_minutes=daily_minutes,
+            **session_kwargs
+        )
 
-        if db is not None:
-            slot_kwargs["db"] = db
-
-        scheduled_at = find_available_slot(**slot_kwargs)
-
-        schedule_kwargs = {
-            "task_id": task.id,
-            "user_id": user_id,
-            "scheduled_at": scheduled_at
-        }
-
-        if db is not None:
-            schedule_kwargs["db"] = db
-
-        updated_task = schedule_task(**schedule_kwargs)
+        # Persist the actual task duration.
+        updated_task = update_task_duration(
+            task_id=task.id,
+            user_id=user_id,
+            duration_minutes=duration,
+            **session_kwargs
+        )
 
         if updated_task is None:
             raise ValueError("Task not found")
 
+        # Persist the scheduled time.
+        updated_task = schedule_task(
+            task_id=task.id,
+            user_id=user_id,
+            scheduled_at=scheduled_at,
+            **session_kwargs
+        )
+
+        if updated_task is None:
+            raise ValueError("Task not found")
+
+        action_message = (
+            "rescheduled"
+            if action == "reschedule_task"
+            else "scheduled"
+        )
+
         return {
             "action": action,
             "message": (
-                f"Task '{task.title}' scheduled for "
+                f"Task '{task.title}' "
+                f"{action_message} for "
                 f"{updated_task.scheduled_at}"
             ),
-            "scheduled_at": updated_task.scheduled_at
+            "scheduled_at": updated_task.scheduled_at,
+            "duration_minutes": duration,
+            "daily_available_minutes": daily_minutes
         }
 
     # ==========================================
     # 2. Split Task
     # ==========================================
+
     elif action == "split_task":
 
         task_title = (task.title or "").strip()
@@ -85,54 +127,58 @@ def execute_action(
                 "Cannot split a task without a title"
             )
 
-        part1_title = f"{task_title} - Part 1"
-        part2_title = f"{task_title} - Part 2"
-
         task_description = (
             task.description or task_title
         )
 
-        # Create first subtask.
-        subtask1_kwargs = {
-            "user_id": user_id,
-            "parent_task_id": task.id,
-            "title": part1_title,
-            "description": f"First part of: {task_description}"
-        }
+        # Respect the database title length limit.
+        part1_title = f"{task_title[:246]} - Part 1"
+        part2_title = f"{task_title[:246]} - Part 2"
 
-        if db is not None:
-            subtask1_kwargs["db"] = db
-
-        subtask1 = create_subtask(**subtask1_kwargs)
+        # Create preparation subtask.
+        subtask1 = create_subtask(
+            user_id=user_id,
+            parent_task_id=task.id,
+            title=part1_title,
+            description=(
+                f"Preparation and understanding: "
+                f"Review the requirements for "
+                f"{task_description}. "
+                "Identify the necessary concepts, "
+                "resources and implementation steps."
+            ),
+            **session_kwargs
+        )
 
         if subtask1 is None:
             raise ValueError(
                 "Failed to create the first subtask"
             )
 
-        # Create second subtask.
-        subtask2_kwargs = {
-            "user_id": user_id,
-            "parent_task_id": task.id,
-            "title": part2_title,
-            "description": f"Second part of: {task_description}"
-        }
-
-        if db is not None:
-            subtask2_kwargs["db"] = db
-
-        subtask2 = create_subtask(**subtask2_kwargs)
+        # Create implementation subtask.
+        subtask2 = create_subtask(
+            user_id=user_id,
+            parent_task_id=task.id,
+            title=part2_title,
+            description=(
+                f"Implementation and verification: "
+                f"Complete the practical work for "
+                f"{task_description}. "
+                "Test the result and review any mistakes."
+            ),
+            **session_kwargs
+        )
 
         if subtask2 is None:
             raise ValueError(
                 "Failed to create the second subtask"
             )
 
-        result = {
+        return {
             "action": action,
             "message": (
-                f"Task '{task_title}' has been split "
-                "into two subtasks."
+                f"Task '{task_title}' has been "
+                "split into two subtasks."
             ),
             "subtasks": [
                 {
@@ -146,153 +192,116 @@ def execute_action(
             ]
         }
 
-        # Diagnostic output.
-        print("\n===== ACTION EXECUTOR DEBUG =====")
-        print("Expected Part 1:", repr(part1_title))
-        print("Actual Subtask 1:", repr(subtask1.title))
-        print("Expected Part 2:", repr(part2_title))
-        print("Actual Subtask 2:", repr(subtask2.title))
-        print("Complete result:", repr(result))
-
-        # Validate first title.
-        if result["subtasks"][0]["title"] != part1_title:
-            raise ValueError(
-                f"First subtask title mismatch: "
-                f"expected {part1_title!r}, "
-                f"got {result['subtasks'][0]['title']!r}"
-            )
-
-        # Validate second title.
-        if result["subtasks"][1]["title"] != part2_title:
-            raise ValueError(
-                f"Second subtask title mismatch: "
-                f"expected {part2_title!r}, "
-                f"got {result['subtasks'][1]['title']!r}"
-            )
-
-        return result
-
     # ==========================================
-    # 3. Increase Duration
+    # 3. Increase or Decrease Duration
     # ==========================================
-    elif action == "increase_duration":
 
-        current_duration = task.duration_minutes or 60
-        new_duration = current_duration + 30
+    elif action in [
+        "increase_duration",
+        "decrease_duration"
+    ]:
 
-        duration_kwargs = {
-            "task_id": task.id,
-            "user_id": user_id,
-            "duration_minutes": new_duration
-        }
+        daily_minutes = parse_available_minutes(
+            getattr(task, "available_time", None)
+        )
 
-        if db is not None:
-            duration_kwargs["db"] = db
+        current_duration = (
+            task.duration_minutes
+            if task.duration_minutes is not None
+            else min(60, daily_minutes)
+        )
 
-        updated_task = update_task_duration(**duration_kwargs)
-
-        if updated_task is None:
-            raise ValueError("Task not found")
-
-        return {
-            "action": action,
-            "message": (
-                f"Duration for '{task.title}' increased."
-            ),
-            "old_duration_minutes": current_duration,
-            "new_duration_minutes": updated_task.duration_minutes
-        }
-
-    # ==========================================
-    # 4. Decrease Duration
-    # ==========================================
-    elif action == "decrease_duration":
-
-        current_duration = task.duration_minutes or 60
-        new_duration = max(30, current_duration - 30)
-
-        duration_kwargs = {
-            "task_id": task.id,
-            "user_id": user_id,
-            "duration_minutes": new_duration
-        }
-
-        if db is not None:
-            duration_kwargs["db"] = db
-
-        updated_task = update_task_duration(**duration_kwargs)
-
-        if updated_task is None:
-            raise ValueError("Task not found")
-
-        return {
-            "action": action,
-            "message": (
-                f"Duration for '{task.title}' decreased."
-            ),
-            "old_duration_minutes": current_duration,
-            "new_duration_minutes": updated_task.duration_minutes
-        }
-
-    # ==========================================
-    # 5. Reschedule Task
-    # ==========================================
-    elif action == "reschedule_task":
-
-        duration = task.duration_minutes or 60
-
-        if duration <= 0:
+        if current_duration <= 0:
             raise ValueError(
                 "Task duration must be greater than zero"
             )
 
-        if scheduled_at is None:
-            scheduled_at = choose_schedule_time(
-                duration_minutes=duration,
-                preferred_hour=18,
-                last_scheduled_at=last_scheduled_at
+        if action == "increase_duration":
+
+            new_duration = min(
+                daily_minutes,
+                current_duration + 30
             )
 
-        # Find an available slot using shared session.
-        slot_kwargs = {
-            "user_id": user_id,
-            "proposed_start": scheduled_at,
-            "duration_minutes": duration,
-            "exclude_task_id": task.id
-        }
+        else:
 
-        if db is not None:
-            slot_kwargs["db"] = db
+            new_duration = min(
+                daily_minutes,
+                max(1, current_duration - 30)
+            )
 
-        scheduled_at = find_available_slot(**slot_kwargs)
+        existing_start = getattr(
+            task,
+            "scheduled_at",
+            None
+        )
 
-        schedule_kwargs = {
-            "task_id": task.id,
-            "user_id": user_id,
-            "scheduled_at": scheduled_at
-        }
+        # Check scheduling conflicts if the task
+        # already has a scheduled time.
+        if existing_start is not None:
 
-        if db is not None:
-            schedule_kwargs["db"] = db
+            new_start = find_available_slot(
+                user_id=user_id,
+                proposed_start=existing_start,
+                duration_minutes=new_duration,
+                exclude_task_id=task.id,
+                daily_minutes=daily_minutes,
+                **session_kwargs
+            )
 
-        updated_task = schedule_task(**schedule_kwargs)
+        else:
+            new_start = None
+
+        # Persist the adjusted duration.
+        updated_task = update_task_duration(
+            task_id=task.id,
+            user_id=user_id,
+            duration_minutes=new_duration,
+            **session_kwargs
+        )
 
         if updated_task is None:
             raise ValueError("Task not found")
 
+        # Update the scheduled time when necessary.
+        if new_start is not None:
+
+            updated_task = schedule_task(
+                task_id=task.id,
+                user_id=user_id,
+                scheduled_at=new_start,
+                **session_kwargs
+            )
+
+            if updated_task is None:
+                raise ValueError("Task not found")
+
+        duration_message = (
+            "increased"
+            if new_duration > current_duration
+            else "decreased"
+            if new_duration < current_duration
+            else "unchanged"
+        )
+
         return {
             "action": action,
             "message": (
-                f"Task '{task.title}' rescheduled for "
-                f"{updated_task.scheduled_at}"
+                f"Duration for '{task.title}' "
+                f"{duration_message} "
+                f"to {new_duration} minutes."
             ),
-            "scheduled_at": updated_task.scheduled_at
+            "old_duration_minutes": current_duration,
+            "new_duration_minutes": new_duration,
+            "scheduled_at": new_start
         }
 
     # ==========================================
-    # Invalid Action
+    # 4. Invalid Action
     # ==========================================
+
     else:
+
         raise ValueError(
             f"Invalid action: {action}"
         )

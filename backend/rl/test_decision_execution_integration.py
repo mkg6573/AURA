@@ -2,7 +2,6 @@ from unittest.mock import MagicMock, patch
 
 from backend.rl.agent import choose_task_action
 from backend.rl.action_executor import execute_action
-from backend.models.task import Task
 
 
 def test_rl_decision_to_action_execution():
@@ -12,7 +11,9 @@ def test_rl_decision_to_action_execution():
     # ==========================================
     # 1. Create a mock task
     # ==========================================
+
     task = MagicMock()
+
     task.id = 501
     task.user_id = user_id
     task.title = "Study Machine Learning"
@@ -21,14 +22,25 @@ def test_rl_decision_to_action_execution():
     task.priority = "medium"
     task.difficulty = "medium"
     task.status = "pending"
-    task.available_time = "2 hours"
+    task.available_time = "2 hours daily"
+
+    # Explicitly define scheduling state.
+    task.scheduled_at = None
+    task.rl_action = None
+    task.rl_state = None
 
     # Simulate the updated task after execution.
     updated_task = MagicMock()
-    updated_task.id = task.id
-    updated_task.duration_minutes = 90
 
-    # Simulate the RL decision.
+    updated_task.id = task.id
+    updated_task.user_id = user_id
+    updated_task.duration_minutes = 90
+    updated_task.scheduled_at = None
+
+    # ==========================================
+    # 2. Simulate the RL decision
+    # ==========================================
+
     rl_decision = {
         "action": "increase_duration",
         "state": {
@@ -47,8 +59,9 @@ def test_rl_decision_to_action_execution():
     }
 
     # ==========================================
-    # 2. Mock database and RL dependencies
+    # 3. Mock database and RL dependencies
     # ==========================================
+
     mock_db = MagicMock()
 
     mock_db.query.return_value.filter.return_value.first.return_value = (
@@ -75,16 +88,23 @@ def test_rl_decision_to_action_execution():
         patch(
             "backend.rl.action_executor.update_task_duration",
             return_value=updated_task
-        ) as mock_update_duration
+        ) as mock_update_duration,
+        patch(
+            "backend.rl.action_executor.find_available_slot"
+        ) as mock_conflict_checker,
+        patch(
+            "backend.rl.action_executor.schedule_task"
+        ) as mock_schedule_task
     ):
 
         # ==========================================
-        # 3. RL agent selects an action
+        # 4. RL agent selects an action
         # ==========================================
+
         decision = choose_task_action(
             user_id=user_id,
             task=task,
-            available_time="2 hours",
+            available_time="2 hours daily",
             difficulty="medium"
         )
 
@@ -96,8 +116,9 @@ def test_rl_decision_to_action_execution():
         print("State key:", decision["state_key"])
 
         # ==========================================
-        # 4. Execute the selected RL action
+        # 5. Execute the selected RL action
         # ==========================================
+
         execution_result = execute_action(
             task=task,
             action=selected_action,
@@ -108,34 +129,67 @@ def test_rl_decision_to_action_execution():
         print("Execution result:", execution_result)
 
         # ==========================================
-        # 5. Verify the integration
+        # 6. Verify RL decision
         # ==========================================
 
-        # RL decision should select the expected action.
         assert selected_action == "increase_duration"
 
-        # The agent should save the selected action.
-        assert task.rl_action == "increase_duration"
-        mock_db.commit.assert_called_once()
+        assert decision["state_key"] == (
+            "medium_medium_high"
+        )
 
-        # The RL decision function should be called.
         mock_make_decision.assert_called_once()
 
-        # The executor should perform the selected action.
+        # ==========================================
+        # 7. Verify RL state persistence
+        # ==========================================
+
+        assert task.rl_action == "increase_duration"
+
+        assert task.rl_state == rl_decision["state"]
+
+        mock_db.commit.assert_called_once()
+
+        # ==========================================
+        # 8. Verify action execution
+        # ==========================================
+
         mock_update_duration.assert_called_once_with(
             task_id=task.id,
             user_id=user_id,
             duration_minutes=90
         )
 
-        # Verify the execution result.
-        assert execution_result["action"] == "increase_duration"
+        assert execution_result["action"] == (
+            "increase_duration"
+        )
+
         assert execution_result["old_duration_minutes"] == 60
+
         assert execution_result["new_duration_minutes"] == 90
 
-        print("\nRL decision-to-execution integration test passed!")
+        assert execution_result["scheduled_at"] is None
 
-    # Ensure the database session is closed.
+        # Duration must respect daily availability.
+        assert execution_result["new_duration_minutes"] <= 120
+
+        # ==========================================
+        # 9. Verify no unnecessary scheduling
+        # ==========================================
+
+        mock_conflict_checker.assert_not_called()
+
+        mock_schedule_task.assert_not_called()
+
+        print(
+            "\nRL decision-to-execution "
+            "integration test passed!"
+        )
+
+    # ==========================================
+    # 10. Verify database session cleanup
+    # ==========================================
+
     mock_db.close.assert_called_once()
 
 

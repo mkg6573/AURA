@@ -1,57 +1,82 @@
 from backend.database.connection import SessionLocal
 from backend.models.task import Task
-from datetime import datetime,timezone
+from backend.models.goal import Goal
+from backend.models.user import User
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 
-def save_tasks(tasks: list, user_id: int):
+def save_tasks(
+    tasks: list,
+    user_id: int,
+    goal_id: int | None = None,
+    db=None
+):
+    close_db = db is None
 
-    db = SessionLocal()
+    if close_db:
+        db = SessionLocal()
 
     try:
+        if goal_id is not None:
+            goal = db.query(Goal).filter(
+                Goal.id == goal_id,
+                Goal.user_id == user_id
+            ).first()
+
+            if goal is None:
+                raise ValueError(
+                    "Goal not found or access denied"
+                )
+
         saved_tasks = []
 
         for task in tasks:
-
             new_task = Task(
                 title=task["title"],
-                description=task["description"],
+                description=task.get("description"),
                 status="pending",
-                priority="medium",
+                priority=task.get("priority", "medium"),
                 difficulty=task.get("difficulty", "medium"),
                 available_time=task.get("available_time"),
-                user_id=user_id
+                duration_minutes=task.get("duration_minutes"),
+                deadline=task.get("deadline"),
+                user_id=user_id,
+                goal_id=goal_id
             )
 
             db.add(new_task)
             saved_tasks.append(new_task)
 
-        db.commit()
+        db.flush()
 
-        for task in saved_tasks:
-            db.refresh(task)
+        if close_db:
+            db.commit()
+
+            for task in saved_tasks:
+                db.refresh(task)
 
         return saved_tasks
 
     except Exception:
-        db.rollback()
+        if close_db:
+            db.rollback()
         raise
 
     finally:
-        db.close()
+        if close_db:
+            db.close()
 
 
 def get_tasks(user_id: int):
     db = SessionLocal()
 
     try:
-        tasks = (
+        return (
             db.query(Task)
             .filter(Task.user_id == user_id)
             .all()
         )
-
-        return tasks
 
     finally:
         db.close()
@@ -82,11 +107,10 @@ def update_task_status(
         if status == "completed":
             task.completed_at = datetime.now(
                 ZoneInfo("Asia/Kolkata")
-            ).replace(tzinfo=None)
+            )
         else:
             task.completed_at = None
 
-        # Only commit when this function owns the session.
         if close_db:
             db.commit()
             db.refresh(task)
@@ -155,6 +179,7 @@ def create_subtask(
         subtask = Task(
             user_id=user_id,
             parent_task_id=parent_task_id,
+            goal_id=parent_task.goal_id,
             title=title,
             description=description,
             status="pending",
@@ -162,7 +187,7 @@ def create_subtask(
             deadline=parent_task.deadline,
             difficulty=parent_task.difficulty,
             available_time=parent_task.available_time,
-            scheduled_at=parent_task.scheduled_at
+            scheduled_at=None        
         )
 
         db.add(subtask)
@@ -215,6 +240,7 @@ def delete_test_tasks(user_id: int):
 
     finally:
         db.close()
+
 
 def schedule_task(
     task_id: int,

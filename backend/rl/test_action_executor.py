@@ -2,41 +2,81 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from unittest.mock import patch, MagicMock
 
+import pytest
+
 from backend.rl.action_executor import execute_action
 
 
 IST = ZoneInfo("Asia/Kolkata")
+MODULE = "backend.rl.action_executor"
 
+
+# ==========================================
+# Common Task Factory
+# ==========================================
+
+def make_task(
+    task_id=101,
+    title="Study Python",
+    duration=60,
+    available_time="2 hours daily",
+    scheduled_at=None
+):
+    task = MagicMock()
+
+    task.id = task_id
+    task.title = title
+    task.description = "Study Python fundamentals"
+    task.duration_minutes = duration
+    task.available_time = available_time
+    task.scheduled_at = scheduled_at
+    task.user_id = 3
+    task.status = "pending"
+    task.priority = "medium"
+    task.difficulty = "medium"
+
+    return task
+
+
+# ==========================================
+# 1. Schedule Task
+# ==========================================
 
 def test_schedule_task_action():
-    task = MagicMock()
-    task.id = 101
-    task.title = "Study Machine Learning"
-    task.duration_minutes = 60
+
+    task = make_task(
+        task_id=101,
+        title="Study Machine Learning"
+    )
 
     scheduled_time = datetime(
         2027, 1, 15, 18, 0, tzinfo=IST
     )
 
-    updated_task = MagicMock()
-    updated_task.id = 101
-    updated_task.title = "Study Machine Learning"
-    updated_task.scheduled_at = scheduled_time
+    updated_task = make_task(
+        task_id=101,
+        scheduled_at=scheduled_time
+    )
 
     with (
         patch(
-            "backend.rl.action_executor.choose_schedule_time",
+            f"{MODULE}.choose_schedule_time",
             return_value=scheduled_time
         ) as mock_scheduler,
         patch(
-            "backend.rl.action_executor.find_available_slot",
+            f"{MODULE}.find_available_slot",
             return_value=scheduled_time
-        ) as mock_conflict_checker,
+        ) as mock_conflict,
         patch(
-            "backend.rl.action_executor.schedule_task",
+            f"{MODULE}.update_task_duration",
             return_value=updated_task
-        ) as mock_save_task
+        ) as mock_duration,
+        patch(
+            f"{MODULE}.schedule_task",
+            return_value=updated_task
+        ) as mock_save
     ):
+
         result = execute_action(
             task=task,
             action="schedule_task",
@@ -45,50 +85,76 @@ def test_schedule_task_action():
 
     assert result["action"] == "schedule_task"
     assert result["scheduled_at"] == scheduled_time
+    assert result["duration_minutes"] == 60
+    assert result["daily_available_minutes"] == 120
 
-    mock_scheduler.assert_called_once()
-    mock_conflict_checker.assert_called_once()
+    mock_scheduler.assert_called_once_with(
+        duration_minutes=60,
+        preferred_hour=18,
+        last_scheduled_at=None,
+        daily_minutes=120
+    )
 
-    mock_save_task.assert_called_once_with(
+    mock_conflict.assert_called_once_with(
+        user_id=3,
+        proposed_start=scheduled_time,
+        duration_minutes=60,
+        exclude_task_id=101,
+        daily_minutes=120
+    )
+
+    mock_duration.assert_called_once_with(
+        task_id=101,
+        user_id=3,
+        duration_minutes=60
+    )
+
+    mock_save.assert_called_once_with(
         task_id=101,
         user_id=3,
         scheduled_at=scheduled_time
     )
 
-    print("===== EXECUTION RESULT =====")
-    print(result)
-    print("\nSchedule-task action test passed!")
 
+# ==========================================
+# 2. Reschedule Task
+# ==========================================
 
 def test_reschedule_task_action():
-    task = MagicMock()
-    task.id = 102
-    task.title = "Revise Deep Learning"
-    task.duration_minutes = 60
+
+    task = make_task(
+        task_id=102,
+        title="Revise Deep Learning"
+    )
 
     proposed_time = datetime(
         2027, 1, 16, 18, 0, tzinfo=IST
     )
 
-    updated_task = MagicMock()
-    updated_task.id = 102
-    updated_task.title = "Revise Deep Learning"
-    updated_task.scheduled_at = proposed_time
+    updated_task = make_task(
+        task_id=102,
+        scheduled_at=proposed_time
+    )
 
     with (
         patch(
-            "backend.rl.action_executor.choose_schedule_time",
+            f"{MODULE}.choose_schedule_time",
             return_value=proposed_time
         ),
         patch(
-            "backend.rl.action_executor.find_available_slot",
+            f"{MODULE}.find_available_slot",
             return_value=proposed_time
-        ) as mock_conflict_checker,
+        ) as mock_conflict,
         patch(
-            "backend.rl.action_executor.schedule_task",
+            f"{MODULE}.update_task_duration",
             return_value=updated_task
-        ) as mock_save_task
+        ) as mock_duration,
+        patch(
+            f"{MODULE}.schedule_task",
+            return_value=updated_task
+        ) as mock_save
     ):
+
         result = execute_action(
             task=task,
             action="reschedule_task",
@@ -97,47 +163,65 @@ def test_reschedule_task_action():
 
     assert result["action"] == "reschedule_task"
     assert result["scheduled_at"] == proposed_time
+    assert "rescheduled" in result["message"]
 
-    mock_conflict_checker.assert_called_once_with(
+    mock_conflict.assert_called_once_with(
         user_id=3,
         proposed_start=proposed_time,
         duration_minutes=60,
-        exclude_task_id=102
+        exclude_task_id=102,
+        daily_minutes=120
     )
 
-    mock_save_task.assert_called_once_with(
+    mock_duration.assert_called_once_with(
+        task_id=102,
+        user_id=3,
+        duration_minutes=60
+    )
+
+    mock_save.assert_called_once_with(
         task_id=102,
         user_id=3,
         scheduled_at=proposed_time
     )
 
-    print("\n===== RESCHEDULE RESULT =====")
-    print(result)
-    print("\nReschedule-task action test passed!")
 
+# ==========================================
+# 3. Increase Duration
+# ==========================================
 
 def test_increase_duration_action():
-    task = MagicMock()
-    task.id = 103
-    task.title = "Practice Python"
-    task.duration_minutes = 60
 
-    updated_task = MagicMock()
-    updated_task.id = 103
-    updated_task.duration_minutes = 90
+    task = make_task(
+        task_id=103,
+        title="Practice Python"
+    )
 
-    with patch(
-        "backend.rl.action_executor.update_task_duration",
-        return_value=updated_task
-    ) as mock_update:
+    updated_task = make_task(
+        task_id=103,
+        duration=90
+    )
+
+    with (
+        patch(
+            f"{MODULE}.update_task_duration",
+            return_value=updated_task
+        ) as mock_update,
+        patch(
+            f"{MODULE}.find_available_slot"
+        ) as mock_conflict
+    ):
+
         result = execute_action(
             task=task,
             action="increase_duration",
             user_id=3
         )
 
+    assert result["action"] == "increase_duration"
     assert result["old_duration_minutes"] == 60
     assert result["new_duration_minutes"] == 90
+    assert result["scheduled_at"] is None
 
     mock_update.assert_called_once_with(
         task_id=103,
@@ -145,31 +229,45 @@ def test_increase_duration_action():
         duration_minutes=90
     )
 
-    print("\nIncrease-duration test passed!")
+    mock_conflict.assert_not_called()
 
+
+# ==========================================
+# 4. Decrease Duration
+# ==========================================
 
 def test_decrease_duration_action():
-    task = MagicMock()
-    task.id = 104
-    task.title = "Revise Python"
-    task.duration_minutes = 60
 
-    updated_task = MagicMock()
-    updated_task.id = 104
-    updated_task.duration_minutes = 30
+    task = make_task(
+        task_id=104,
+        title="Revise Python"
+    )
 
-    with patch(
-        "backend.rl.action_executor.update_task_duration",
-        return_value=updated_task
-    ) as mock_update:
+    updated_task = make_task(
+        task_id=104,
+        duration=30
+    )
+
+    with (
+        patch(
+            f"{MODULE}.update_task_duration",
+            return_value=updated_task
+        ) as mock_update,
+        patch(
+            f"{MODULE}.find_available_slot"
+        ) as mock_conflict
+    ):
+
         result = execute_action(
             task=task,
             action="decrease_duration",
             user_id=3
         )
 
+    assert result["action"] == "decrease_duration"
     assert result["old_duration_minutes"] == 60
     assert result["new_duration_minutes"] == 30
+    assert result["scheduled_at"] is None
 
     mock_update.assert_called_once_with(
         task_id=104,
@@ -177,221 +275,472 @@ def test_decrease_duration_action():
         duration_minutes=30
     )
 
-    print("\nDecrease-duration test passed!")
+    mock_conflict.assert_not_called()
 
+
+# ==========================================
+# 5. Split Task
+# ==========================================
 
 def test_split_task_action():
-    task = MagicMock()
-    task.id = 105
-    task.title = "Prepare difficult Python topic"
+
+    task = make_task(
+        task_id=105,
+        title="Prepare difficult Python topic"
+    )
+
     task.description = "Study advanced Python concepts"
 
-    subtask1 = MagicMock()
-    subtask1.id = 201
-    subtask1.title = "Prepare difficult Python topic - Part 1"
+    subtask1 = make_task(
+        task_id=201,
+        title="Prepare difficult Python topic - Part 1"
+    )
 
-    subtask2 = MagicMock()
-    subtask2.id = 202
-    subtask2.title = "Prepare difficult Python topic - Part 2"
-
-    expected_title1 = "Prepare difficult Python topic - Part 1"
-    expected_title2 = "Prepare difficult Python topic - Part 2"
+    subtask2 = make_task(
+        task_id=202,
+        title="Prepare difficult Python topic - Part 2"
+    )
 
     with patch(
-        "backend.rl.action_executor.create_subtask",
+        f"{MODULE}.create_subtask",
         side_effect=[subtask1, subtask2]
-    ) as mock_create_subtask:
+    ) as mock_create:
+
         result = execute_action(
             task=task,
             action="split_task",
             user_id=3
         )
 
-    # Capture values immediately after execute_action returns.
-    first_title = result["subtasks"][0]["title"]
-    second_title = result["subtasks"][1]["title"]
-    result_snapshot = repr(result)
-
-    print("\n===== SPLIT TASK DEBUG =====")
-    print("Result type:", type(result))
-    print("Result ID:", id(result))
-    print("Subtasks type:", type(result["subtasks"]))
-    print("Subtasks ID:", id(result["subtasks"]))
-    print("Part 1 title:", repr(first_title))
-    print("Part 2 title:", repr(second_title))
-    print("Complete result snapshot:", result_snapshot)
-    print("Complete result now:", repr(result))
-
-    # Verify the returned titles.
-    assert first_title == expected_title1, (
-        f"First subtask title is incorrect: {first_title!r}"
-    )
-
-    assert second_title == expected_title2, (
-        f"Second subtask title is incorrect: {second_title!r}"
-    )
-
-    # Verify the result has the expected structure.
     assert result["action"] == "split_task"
     assert len(result["subtasks"]) == 2
-    assert result["subtasks"][0]["id"] == 201
-    assert result["subtasks"][1]["id"] == 202
 
-    # Verify create_subtask was called exactly twice.
-    assert mock_create_subtask.call_count == 2
+    assert result["subtasks"][0] == {
+        "id": 201,
+        "title": "Prepare difficult Python topic - Part 1"
+    }
 
-    # Verify the arguments used to create the first subtask.
-    mock_create_subtask.assert_any_call(
+    assert result["subtasks"][1] == {
+        "id": 202,
+        "title": "Prepare difficult Python topic - Part 2"
+    }
+
+    assert mock_create.call_count == 2
+
+    mock_create.assert_any_call(
         user_id=3,
         parent_task_id=105,
-        title=expected_title1,
-        description="First part of: Study advanced Python concepts"
+        title="Prepare difficult Python topic - Part 1",
+        description=(
+            "Preparation and understanding: "
+            "Review the requirements for "
+            "Study advanced Python concepts. "
+            "Identify the necessary concepts, "
+            "resources and implementation steps."
+        )
     )
 
-    # Verify the arguments used to create the second subtask.
-    mock_create_subtask.assert_any_call(
+    mock_create.assert_any_call(
         user_id=3,
         parent_task_id=105,
-        title=expected_title2,
-        description="Second part of: Study advanced Python concepts"
+        title="Prepare difficult Python topic - Part 2",
+        description=(
+            "Implementation and verification: "
+            "Complete the practical work for "
+            "Study advanced Python concepts. "
+            "Test the result and review any mistakes."
+        )
     )
 
-    print("Split-task title verification passed!")
-    print("Split-task action test passed!")
 
+# ==========================================
+# 6. Invalid Action
+# ==========================================
 
 def test_invalid_action():
-    task = MagicMock()
-    task.id = 1
-    task.title = "Study Python"
 
-    try:
+    task = make_task()
+
+    with pytest.raises(
+        ValueError,
+        match="^Invalid action: invalid_action$"
+    ):
+
         execute_action(
             task=task,
             action="invalid_action",
             user_id=1
         )
-    except ValueError as e:
-        assert str(e) == "Invalid action: invalid_action"
-        print("Invalid-action test passed!")
-    else:
-        raise AssertionError(
-            "Expected ValueError for an invalid action"
-        )
 
+
+# ==========================================
+# 7. Missing Task
+# ==========================================
 
 def test_missing_task():
-    task = MagicMock()
-    task.id = 999
-    task.title = "Non-existent task"
-    task.duration_minutes = 60
 
-    with patch(
-        "backend.rl.action_executor.schedule_task",
-        return_value=None
+    task = make_task(task_id=999)
+
+    scheduled_time = datetime(
+        2027, 1, 15, 18, 0, tzinfo=IST
+    )
+
+    with (
+        patch(
+            f"{MODULE}.choose_schedule_time",
+            return_value=scheduled_time
+        ),
+        patch(
+            f"{MODULE}.find_available_slot",
+            return_value=scheduled_time
+        ),
+        patch(
+            f"{MODULE}.update_task_duration",
+            return_value=task
+        ),
+        patch(
+            f"{MODULE}.schedule_task",
+            return_value=None
+        )
     ):
-        try:
+
+        with pytest.raises(
+            ValueError,
+            match="^Task not found$"
+        ):
+
             execute_action(
                 task=task,
                 action="schedule_task",
                 user_id=1
             )
-        except ValueError as e:
-            assert str(e) == "Task not found"
-            print("Missing-task test passed!")
-        else:
-            raise AssertionError(
-                "Expected ValueError for a missing task"
-            )
 
+
+# ==========================================
+# 8. First Subtask Creation Failure
+# ==========================================
 
 def test_failed_subtask_creation():
-    task = MagicMock()
-    task.id = 10
-    task.title = "Learn Python"
-    task.description = "Study Python fundamentals"
+
+    task = make_task(task_id=10)
 
     with patch(
-        "backend.rl.action_executor.create_subtask",
+        f"{MODULE}.create_subtask",
         return_value=None
-    ):
-        try:
+    ) as mock_create:
+
+        with pytest.raises(
+            ValueError,
+            match="^Failed to create the first subtask$"
+        ):
+
             execute_action(
                 task=task,
                 action="split_task",
                 user_id=1
             )
-        except ValueError as e:
-            assert str(e) == "Failed to create the first subtask"
-            print("Failed-subtask-creation test passed!")
-        else:
-            raise AssertionError(
-                "Expected ValueError when subtask creation fails"
-            )
 
+    assert mock_create.call_count == 1
+
+
+# ==========================================
+# 9. Duration Update Failure
+# ==========================================
 
 def test_duration_update_failure():
-    task = MagicMock()
-    task.id = 10
-    task.title = "Study Machine Learning"
-    task.duration_minutes = 60
+
+    task = make_task(task_id=10)
 
     with patch(
-        "backend.rl.action_executor.update_task_duration",
+        f"{MODULE}.update_task_duration",
         return_value=None
     ):
-        try:
+
+        with pytest.raises(
+            ValueError,
+            match="^Task not found$"
+        ):
+
             execute_action(
                 task=task,
                 action="increase_duration",
                 user_id=1
             )
-        except ValueError as e:
-            assert str(e) == "Task not found"
-            print("Duration-update-failure test passed!")
-        else:
-            raise AssertionError(
-                "Expected ValueError when duration update fails"
-            )
 
+
+# ==========================================
+# 10. Second Subtask Creation Failure
+# ==========================================
 
 def test_second_subtask_creation_failure():
-    task = MagicMock()
-    task.id = 10
-    task.title = "Learn Python"
-    task.description = "Study Python fundamentals"
 
-    first_subtask = MagicMock()
-    first_subtask.id = 101
-    first_subtask.title = "Learn Python - Part 1"
+    task = make_task(task_id=10)
+
+    first_subtask = make_task(
+        task_id=201,
+        title="Study Python - Part 1"
+    )
 
     with patch(
-        "backend.rl.action_executor.create_subtask",
+        f"{MODULE}.create_subtask",
         side_effect=[first_subtask, None]
-    ):
-        try:
+    ) as mock_create:
+
+        with pytest.raises(
+            ValueError,
+            match="^Failed to create the second subtask$"
+        ):
+
             execute_action(
                 task=task,
                 action="split_task",
                 user_id=1
             )
-        except ValueError as e:
-            assert str(e) == "Failed to create the second subtask"
-            print("Second-subtask-creation-failure test passed!")
-        else:
-            raise AssertionError(
-                "Expected ValueError when the second subtask fails"
-            )
+
+    assert mock_create.call_count == 2
 
 
-if __name__ == "__main__":
-    test_schedule_task_action()
-    test_reschedule_task_action()
-    test_increase_duration_action()
-    test_decrease_duration_action()
-    test_split_task_action()
-    test_invalid_action()
-    test_missing_task()
-    test_failed_subtask_creation()
-    test_duration_update_failure()
-    test_second_subtask_creation_failure()
+# ==========================================
+# 11. Daily Availability Limit
+# ==========================================
+
+def test_daily_availability_limit():
+
+    task = make_task(
+        duration=60,
+        available_time="30 minutes daily"
+    )
+
+    scheduled_time = datetime(
+        2027, 1, 15, 18, 0, tzinfo=IST
+    )
+
+    updated_task = make_task(
+        duration=30,
+        scheduled_at=scheduled_time
+    )
+
+    with (
+        patch(
+            f"{MODULE}.choose_schedule_time",
+            return_value=scheduled_time
+        ) as mock_scheduler,
+        patch(
+            f"{MODULE}.find_available_slot",
+            return_value=scheduled_time
+        ) as mock_conflict,
+        patch(
+            f"{MODULE}.update_task_duration",
+            return_value=updated_task
+        ) as mock_duration,
+        patch(
+            f"{MODULE}.schedule_task",
+            return_value=updated_task
+        )
+    ):
+
+        result = execute_action(
+            task=task,
+            action="schedule_task",
+            user_id=3
+        )
+
+    assert result["duration_minutes"] == 30
+    assert result["daily_available_minutes"] == 30
+
+    mock_scheduler.assert_called_once_with(
+        duration_minutes=30,
+        preferred_hour=18,
+        last_scheduled_at=None,
+        daily_minutes=30
+    )
+
+    mock_conflict.assert_called_once_with(
+        user_id=3,
+        proposed_start=scheduled_time,
+        duration_minutes=30,
+        exclude_task_id=101,
+        daily_minutes=30
+    )
+
+    mock_duration.assert_called_once_with(
+        task_id=101,
+        user_id=3,
+        duration_minutes=30
+    )
+
+
+# ==========================================
+# 12. Duration Cannot Exceed Availability
+# ==========================================
+
+def test_duration_cannot_exceed_availability():
+
+    task = make_task(
+        duration=60,
+        available_time="1 hour daily"
+    )
+
+    updated_task = make_task(duration=60)
+
+    with patch(
+        f"{MODULE}.update_task_duration",
+        return_value=updated_task
+    ) as mock_update:
+
+        result = execute_action(
+            task=task,
+            action="increase_duration",
+            user_id=3
+        )
+
+    assert result["old_duration_minutes"] == 60
+    assert result["new_duration_minutes"] == 60
+
+    mock_update.assert_called_once_with(
+        task_id=101,
+        user_id=3,
+        duration_minutes=60
+    )
+
+
+# ==========================================
+# 13. Scheduled Duration Conflict Check
+# ==========================================
+
+def test_scheduled_duration_conflict_check():
+
+    original_time = datetime(
+        2027, 1, 15, 18, 0, tzinfo=IST
+    )
+
+    new_time = datetime(
+        2027, 1, 16, 18, 0, tzinfo=IST
+    )
+
+    task = make_task(
+        duration=60,
+        scheduled_at=original_time
+    )
+
+    updated_task = make_task(
+        duration=90,
+        scheduled_at=new_time
+    )
+
+    with (
+        patch(
+            f"{MODULE}.find_available_slot",
+            return_value=new_time
+        ) as mock_conflict,
+        patch(
+            f"{MODULE}.update_task_duration",
+            return_value=updated_task
+        ) as mock_duration,
+        patch(
+            f"{MODULE}.schedule_task",
+            return_value=updated_task
+        ) as mock_schedule
+    ):
+
+        result = execute_action(
+            task=task,
+            action="increase_duration",
+            user_id=3
+        )
+
+    assert result["new_duration_minutes"] == 90
+    assert result["scheduled_at"] == new_time
+
+    mock_conflict.assert_called_once_with(
+        user_id=3,
+        proposed_start=original_time,
+        duration_minutes=90,
+        exclude_task_id=101,
+        daily_minutes=120
+    )
+
+    mock_duration.assert_called_once_with(
+        task_id=101,
+        user_id=3,
+        duration_minutes=90
+    )
+
+    mock_schedule.assert_called_once_with(
+        task_id=101,
+        user_id=3,
+        scheduled_at=new_time
+    )
+
+
+# ==========================================
+# 14. Shared Database Session
+# ==========================================
+
+def test_shared_database_session():
+
+    task = make_task()
+
+    mock_db = MagicMock()
+
+    scheduled_time = datetime(
+        2027, 1, 15, 18, 0, tzinfo=IST
+    )
+
+    updated_task = make_task(
+        scheduled_at=scheduled_time
+    )
+
+    with (
+        patch(
+            f"{MODULE}.choose_schedule_time",
+            return_value=scheduled_time
+        ),
+        patch(
+            f"{MODULE}.find_available_slot",
+            return_value=scheduled_time
+        ) as mock_conflict,
+        patch(
+            f"{MODULE}.update_task_duration",
+            return_value=updated_task
+        ) as mock_duration,
+        patch(
+            f"{MODULE}.schedule_task",
+            return_value=updated_task
+        ) as mock_schedule
+    ):
+
+        result = execute_action(
+            task=task,
+            action="schedule_task",
+            user_id=3,
+            db=mock_db
+        )
+
+    assert result["scheduled_at"] == scheduled_time
+
+    mock_conflict.assert_called_once_with(
+        user_id=3,
+        proposed_start=scheduled_time,
+        duration_minutes=60,
+        exclude_task_id=101,
+        daily_minutes=120,
+        db=mock_db
+    )
+
+    mock_duration.assert_called_once_with(
+        task_id=101,
+        user_id=3,
+        duration_minutes=60,
+        db=mock_db
+    )
+
+    mock_schedule.assert_called_once_with(
+        task_id=101,
+        user_id=3,
+        scheduled_at=scheduled_time,
+        db=mock_db
+    )
+
+    mock_db.commit.assert_not_called()
+    mock_db.close.assert_not_called()

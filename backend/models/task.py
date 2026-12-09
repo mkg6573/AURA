@@ -1,6 +1,7 @@
 from sqlalchemy import Column,Integer,String,Text,DateTime,JSON
 from sqlalchemy.sql import func
 from backend.database.connection import Base
+from sqlalchemy import ForeignKey
 
 class Task(Base):
     __tablename__ = "tasks"
@@ -19,6 +20,13 @@ class Task(Base):
     user_id = Column(
         Integer,
         nullable=False,
+        index=True
+    )
+
+    goal_id = Column(
+        Integer,
+        ForeignKey("goals.id"),
+        nullable=True,
         index=True
     )
     

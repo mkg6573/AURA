@@ -1,35 +1,83 @@
-from backend.database.experience_repository import get_experiences
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
 from backend.rl.rewards import calculate_action_rewards
 from backend.rl.policy import choose_action
 from backend.rl.actions import ACTIONS
 
 
 def test_real_policy_learning():
+
     user_id = 3
 
-    # 1. Retrieve actual experiences from Neon.
-    experiences = get_experiences(user_id)
+    state = {
+        "difficulty": "medium",
+        "priority": "medium",
+        "available_time": "high",
+        "success_rate": 0.5
+    }
 
-    assert experiences, (
-        "No RL experiences found for this user."
-    )
+    # Controlled RL experiences.
+    experiences = [
+        SimpleNamespace(
+            user_id=user_id,
+            task_id=101,
+            state=state.copy(),
+            action="schedule_task",
+            reward=1.0
+        ),
+        SimpleNamespace(
+            user_id=user_id,
+            task_id=102,
+            state=state.copy(),
+            action="schedule_task",
+            reward=1.0
+        ),
+        SimpleNamespace(
+            user_id=user_id,
+            task_id=103,
+            state=state.copy(),
+            action="reschedule_task",
+            reward=-1.0
+        ),
+        SimpleNamespace(
+            user_id=user_id,
+            task_id=104,
+            state=state.copy(),
+            action="reschedule_task",
+            reward=0.0
+        ),
+        SimpleNamespace(
+            user_id=user_id,
+            task_id=105,
+            state=state.copy(),
+            action="increase_duration",
+            reward=0.5
+        ),
+    ]
 
-    print("\n===== REAL RL POLICY EVALUATION =====")
-    print("Total saved experiences:", len(experiences))
+    # Execute the actual reward calculation without Neon.
+    with patch(
+        "backend.rl.rewards.get_experiences",
+        return_value=experiences
+    ) as mock_get_experiences:
 
-    # 2. Calculate average rewards.
-    learned_rewards = calculate_action_rewards(
-        user_id=user_id
-    )
+        learned_rewards = calculate_action_rewards(
+            user_id=user_id
+        )
+
+    mock_get_experiences.assert_called_once()
 
     assert learned_rewards, (
         "No learned action rewards found."
     )
 
-    # 3. Find a state with multiple learned actions.
     comparable_states = []
 
     for state_key, rewards in learned_rewards.items():
+
         valid_rewards = {
             action: reward
             for action, reward in rewards.items()
@@ -37,45 +85,53 @@ def test_real_policy_learning():
         }
 
         if len(valid_rewards) >= 2:
+
             comparable_states.append(
                 (state_key, valid_rewards)
             )
 
-    # Fail explicitly if the data is insufficient.
     assert comparable_states, (
-        "Insufficient real experiences: no state has "
-        "at least two actions with learned rewards. "
-        "Collect more outcomes for comparable states."
+        "No comparable learned actions found."
     )
 
-    # Evaluate the first state with multiple actions.
     selected_state, state_rewards = comparable_states[0]
 
-    print("\nState key:", selected_state)
-    print("Learned rewards:", state_rewards)
-
-    # 4. Disable exploration.
-    selected_action = choose_action(
-        state={},
-        action_rewards=state_rewards,
-        epsilon=0.0,
+    # Verify actual average reward calculation.
+    assert state_rewards["schedule_task"] == pytest.approx(
+        1.0
     )
 
-    # 5. Verify highest-average-reward selection.
+    assert state_rewards["reschedule_task"] == pytest.approx(
+        -0.5
+    )
+
+    assert state_rewards["increase_duration"] == pytest.approx(
+        0.5
+    )
+
+    # Disable exploration for deterministic evaluation.
+    selected_action = choose_action(
+        state=state,
+        action_rewards=state_rewards,
+        epsilon=0.0
+    )
+
     expected_action = max(
         state_rewards,
-        key=state_rewards.get,
+        key=state_rewards.get
     )
 
-    print("\nExpected action:", expected_action)
+    assert selected_action == expected_action
+    assert selected_action == "schedule_task"
+
+    print("\n===== RL POLICY EVALUATION =====")
+    print("Total experiences:", len(experiences))
+    print("State key:", selected_state)
+    print("Learned rewards:", state_rewards)
+    print("Expected action:", expected_action)
     print("Selected action:", selected_action)
 
-    assert selected_action == expected_action, (
-        "Policy did not select the action with the "
-        "highest average learned reward."
-    )
-
-    print("\nReal policy learning test passed!")
+    print("\nPolicy learning test passed!")
 
 
 if __name__ == "__main__":

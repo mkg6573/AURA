@@ -1,11 +1,23 @@
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, HTTPException, Depends
-from pydantic import BaseModel
-from datetime import datetime, timezone
+from pydantic import BaseModel, Field, ConfigDict, field_serializer
+from datetime import datetime
 from typing import Literal
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.exc import IntegrityError
+from zoneinfo import ZoneInfo
+from backend.models.user import User
+from backend.models.goal import Goal
+from sqlalchemy import func
 
+from backend.database.goal_repository import (
+    get_goals,
+    get_goal,
+    get_goal_tasks,
+    get_goal_progress,
+    update_goal,
+    delete_goal
+)
 from backend.database.task_repository import (
     save_tasks, get_tasks, update_task_status, delete_task
 )
@@ -55,19 +67,36 @@ class TaskCreate(BaseModel):
 
 
 class GoalRequest(BaseModel):
-    user_input: str
-
+    user_input: str = Field(
+        min_length=1,
+        max_length=5000
+    )
 
 class TaskResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     title: str
     description: str | None
     status: str
     priority: str
 
+    goal_id: int | None = None
+    parent_task_id: int | None = None
+    difficulty: str | None = None
+    deadline: str | None = None
+    available_time: str | None = None
+    duration_minutes: int | None = None
+    rl_action: str | None = None
+
+    created_at: datetime | None = None
+    scheduled_at: datetime | None = None
+    completed_at: datetime | None = None
+
 
 class TaskUpdateResponse(TaskResponse):
-    completed_at: datetime | None
+    pass
+
 
 
 class UserCreate(BaseModel):
@@ -88,6 +117,76 @@ class OutcomeRequest(BaseModel):
         "skipped"
     ]
     feedback: str | None = None
+
+class GoalUpdate(BaseModel):
+    title: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=255
+    )
+
+    description: str | None = None
+
+    deadline: str | None = Field(
+        default=None,
+        max_length=100
+    )
+
+    available_time: str | None = Field(
+        default=None,
+        max_length=100
+    )
+
+    target: str | None = Field(
+        default=None,
+        max_length=255
+    )
+
+    status: Literal[
+        "active",
+        "completed",
+        "cancelled"
+    ] | None = None
+
+
+class GoalResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int
+    title: str
+    description: str | None
+    deadline: str | None
+    available_time: str | None
+    target: str | None
+    status: str
+    created_at: datetime | None
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, value):
+        return to_ist(value)
+
+
+def to_ist(value: datetime | None):
+    if value is None:
+        return None
+    ist = ZoneInfo("Asia/Kolkata")
+    if value.tzinfo is None:
+        return value.replace(tzinfo=ist)
+    return value.astimezone(ist)
+
+
+def serialize_task(task):
+    return {
+        **{field: getattr(task, field) for field in (
+            "id", "title", "description", "status", "priority",
+            "goal_id", "parent_task_id", "difficulty", "deadline",
+            "available_time", "duration_minutes", "rl_action"
+        )},
+        **{field: to_ist(getattr(task, field)) for field in (
+            "created_at", "scheduled_at", "completed_at"
+        )}
+    }
 
 
 def calculate_reward(result: str) -> float:
@@ -110,79 +209,41 @@ def home():
 
 
 @app.post("/tasks", response_model=TaskResponse)
-def create_task(
-    task: TaskCreate,
-    current_user_id: int = Depends(get_current_user)
-):
-    saved_tasks = save_tasks(
-        [{
-            "title": task.title,
-            "description": task.description
-        }],
-        user_id=current_user_id
-    )
-
-    saved_task = saved_tasks[0]
-
-    return {
-        "id": saved_task.id,
-        "title": saved_task.title,
-        "description": saved_task.description,
-        "status": saved_task.status,
-        "priority": saved_task.priority
-    }
+def create_task(task: TaskCreate, current_user_id: int = Depends(get_current_user)):
+    saved_tasks = save_tasks([{"title": task.title, "description": task.description}], user_id=current_user_id)
+    return serialize_task(saved_tasks[0])
 
 
 @app.get("/tasks", response_model=list[TaskResponse])
 def get_all_tasks(
+    status: Literal["pending", "in_progress", "completed", "cancelled"] | None = None,
+    priority: Literal["low", "medium", "high"] | None = None,
+    difficulty: Literal["easy", "medium", "hard"] | None = None,
+    goal_id: int | None = None,
     current_user_id: int = Depends(get_current_user)
 ):
-
-    tasks = get_tasks(current_user_id)
-
-    return [
-        {
-            "id": task.id,
-            "title": task.title,
-            "description": task.description,
-            "status": task.status,
-            "priority": task.priority
-        }
-        for task in tasks
-    ]
+    db = SessionLocal()
+    try:
+        query = db.query(Task).filter(Task.user_id == current_user_id)
+        for column, value in ((Task.status, status), (Task.priority, priority),
+                              (Task.difficulty, difficulty), (Task.goal_id, goal_id)):
+            if value is not None:
+                query = query.filter(column == value)
+        return [serialize_task(task) for task in query.order_by(Task.created_at.desc(), Task.id.desc()).all()]
+    finally:
+        db.close()
 
 
 @app.patch("/tasks/{task_id}", response_model=TaskUpdateResponse)
 def update_task(
     task_id: int,
-    status: Literal[
-        "pending",
-        "in_progress",
-        "completed",
-        "cancelled"
-    ],
+    status: Literal["pending", "in_progress", "completed", "cancelled"],
     current_user_id: int = Depends(get_current_user)
 ):
-    task = update_task_status(
-        task_id,
-        status,
-        current_user_id
-    )
-
+    task = update_task_status(task_id, status, current_user_id)
     if task is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Task not found"
-        )
-
-    return {
-        "id": task.id,
-        "title": task.title,
-        "description": task.description,
-        "status": task.status,
-        "priority": task.priority,
-        "completed_at": task.completed_at
-    }
+        raise HTTPException(status_code=404, detail="Task not found")
+    return serialize_task(task)
 
 
 @app.delete("/tasks/{task_id}")
@@ -210,8 +271,14 @@ def remove_task(
 @app.post("/goals")
 def create_goal(
     request: GoalRequest,
-    current_user_id=Depends(get_current_user)
+    current_user_id: int = Depends(get_current_user)
 ):
+    if not request.user_input.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Goal cannot be empty"
+        )
+
     result = aura.invoke({
         "user_input": request.user_input,
         "user_id": current_user_id,
@@ -219,11 +286,13 @@ def create_goal(
         "deadline": "",
         "available_time": "",
         "target": "",
+        "reflection": "",
         "tasks": [],
         "response": ""
     })
 
     return {
+        "goal_id": result["goal_id"],
         "goal": result["goal"],
         "deadline": result["deadline"],
         "available_time": result["available_time"],
@@ -349,7 +418,7 @@ def record_task_outcome(
             feedback=request.feedback,
             reward=reward,
             completed_at=(
-                datetime.now(timezone.utc)
+                datetime.now(ZoneInfo("Asia/Kolkata"))
                 if request.result == "completed"
                 else None
             ),
@@ -504,7 +573,7 @@ def record_task_outcome(
         "result": outcome.result,
         "feedback": outcome.feedback,
         "reward": outcome.reward,
-        "completed_at": outcome.completed_at,
+        "completed_at": to_ist(outcome.completed_at),
         "rl_action": action,
         "rl_state": state,
         "experience_id": experience.id,
@@ -533,8 +602,8 @@ def get_my_outcomes(
             "result": outcome.result,
             "feedback": outcome.feedback,
             "reward": outcome.reward,
-            "completed_at": outcome.completed_at,
-            "created_at": outcome.created_at
+            "completed_at": to_ist(outcome.completed_at),
+            "created_at": to_ist(outcome.created_at)
         }
         for outcome in outcomes
     ]
@@ -569,3 +638,203 @@ def get_reflection(
         "weaknesses": reflection.weaknesses,
         "recommendation": reflection.recommendation
     }
+
+# -------------------------
+# Get All Goals
+# -------------------------
+@app.get("/goals", response_model=list[GoalResponse])
+def get_my_goals(
+    current_user_id: int = Depends(get_current_user)
+):
+    return get_goals(current_user_id)
+
+
+# -------------------------
+# Get Specific Goal
+# -------------------------
+@app.get("/goals/{goal_id}", response_model=GoalResponse)
+def get_single_goal(
+    goal_id: int,
+    current_user_id: int = Depends(get_current_user)
+):
+    goal = get_goal(goal_id, current_user_id)
+
+    if goal is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Goal not found"
+        )
+
+    return goal
+
+
+# -------------------------
+# Update Goal
+# -------------------------
+@app.patch("/goals/{goal_id}", response_model=GoalResponse)
+def modify_goal(
+    goal_id: int,
+    request: GoalUpdate,
+    current_user_id: int = Depends(get_current_user)
+):
+    updates = request.model_dump(
+        exclude_unset=True
+    )
+
+    try:
+        goal = update_goal(
+            goal_id=goal_id,
+            user_id=current_user_id,
+            updates=updates
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        ) from error
+
+    if goal is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Goal not found"
+        )
+
+    return goal
+
+
+# -------------------------
+# Delete Goal
+# -------------------------
+@app.delete("/goals/{goal_id}")
+def remove_goal(
+    goal_id: int,
+    current_user_id: int = Depends(get_current_user)
+):
+    deleted = delete_goal(
+        goal_id,
+        current_user_id
+    )
+
+    if not deleted:
+        raise HTTPException(
+            status_code=404,
+            detail="Goal not found"
+        )
+
+    return {
+        "message": "Goal deleted successfully",
+        "goal_id": goal_id
+    }
+
+
+# -------------------------
+# Get Goal Tasks
+# -------------------------
+@app.get("/goals/{goal_id}/tasks")
+def get_tasks_for_goal(goal_id: int, current_user_id: int = Depends(get_current_user)):
+    tasks = get_goal_tasks(goal_id, current_user_id)
+    if tasks is None:
+        raise HTTPException(status_code=404, detail="Goal not found")
+    return [serialize_task(task) for task in tasks]
+
+
+# -------------------------
+# Goal Progress
+# -------------------------
+@app.get("/goals/{goal_id}/progress")
+def goal_progress(
+    goal_id: int,
+    current_user_id: int = Depends(get_current_user)
+):
+    progress = get_goal_progress(
+        goal_id,
+        current_user_id
+    )
+
+    if progress is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Goal not found"
+        )
+
+    return progress
+
+@app.get("/tasks/{task_id}", response_model=TaskResponse)
+def get_single_task(task_id: int, current_user_id: int = Depends(get_current_user)):
+    db = SessionLocal()
+    try:
+        task = db.query(Task).filter(Task.id == task_id, Task.user_id == current_user_id).first()
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return serialize_task(task)
+    finally:
+        db.close()
+
+
+@app.get("/dashboard/stats")
+def dashboard_stats(current_user_id: int = Depends(get_current_user)):
+    db = SessionLocal()
+    try:
+        tasks = dict(db.query(Task.status, func.count(Task.id)).filter(Task.user_id == current_user_id).group_by(Task.status).all())
+        goals = dict(db.query(Goal.status, func.count(Goal.id)).filter(Goal.user_id == current_user_id).group_by(Goal.status).all())
+        total = sum(tasks.values())
+        completed = tasks.get("completed", 0)
+        return {
+            "total_tasks": total,
+            "completed_tasks": completed,
+            "pending_tasks": tasks.get("pending", 0),
+            "in_progress_tasks": tasks.get("in_progress", 0),
+            "cancelled_tasks": tasks.get("cancelled", 0),
+            "completion_rate": round(completed / total * 100, 2) if total else 0.0,
+            "total_goals": sum(goals.values()),
+            "active_goals": goals.get("active", 0),
+            "completed_goals": goals.get("completed", 0),
+            "cancelled_goals": goals.get("cancelled", 0)
+        }
+    finally:
+        db.close()
+
+
+@app.get("/analytics/rl")
+def rl_analytics(current_user_id: int = Depends(get_current_user)):
+    db = SessionLocal()
+    try:
+        outcomes = db.query(TaskOutcome).filter(TaskOutcome.user_id == current_user_id).order_by(TaskOutcome.created_at.asc(), TaskOutcome.id.asc()).all()
+        total = len(outcomes)
+        completed = sum(o.result == "completed" for o in outcomes)
+        cumulative = 0.0
+        history = []
+        for outcome in outcomes:
+            reward = float(outcome.reward or 0)
+            cumulative += reward
+            history.append({"outcome_id": outcome.id, "task_id": outcome.task_id,
+                            "result": outcome.result, "reward": reward,
+                            "cumulative_reward": round(cumulative, 3),
+                            "created_at": to_ist(outcome.created_at)})
+        actions = dict(db.query(Task.rl_action, func.count(Task.id)).filter(Task.user_id == current_user_id, Task.rl_action.isnot(None)).group_by(Task.rl_action).all())
+        return {
+            "total_outcomes": total,
+            "completed": completed,
+            "failed": sum(o.result == "failed" for o in outcomes),
+            "skipped": sum(o.result == "skipped" for o in outcomes),
+            "success_rate": round(completed / total * 100, 2) if total else 0.0,
+            "total_reward": round(cumulative, 3),
+            "average_reward": round(cumulative / total, 3) if total else 0.0,
+            "action_distribution": actions,
+            "reward_history": history
+        }
+    finally:
+        db.close()
+
+
+@app.get("/users/me")
+def get_my_profile(current_user_id: int = Depends(get_current_user)):
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.id == current_user_id).first()
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        return {"id": user.id, "name": user.name, "email": user.email, "timezone": "Asia/Kolkata"}
+    finally:
+        db.close()
